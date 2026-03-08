@@ -589,6 +589,7 @@ const GITHUB_BRANCH = 'main';
 const GITHUB_TOKEN = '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'; // Optional: for private repos
 // ============================================================
 
+
 const FOLDERS = ['images','videos','audio','pdfs','docs'];
 
 const EXT = {
@@ -732,18 +733,25 @@ function render() {
     return;
   }
 
+  // Reset map so indices always match current rendered set
+  Object.keys(FILE_MAP).forEach(k => delete FILE_MAP[k]);
   grid.innerHTML = files.map((f, i) => cardHTML(f, i)).join('');
 }
 
+// Global file index map so we never pass complex objects through HTML attributes
+const FILE_MAP = {};
+
 function cardHTML(f, i) {
+  // Store file in global map keyed by index — no JSON-in-HTML needed
+  FILE_MAP[i] = f;
   const delay = Math.min(i * 30, 400);
+
+  // For images: use download_url directly (this is the most reliable URL from GitHub API)
+  const imgSrc = f.dlUrl || f.rawUrl;
+
   const thumbHTML = f.type === 'images'
-    ? `<img src="${f.url}" alt="${esc(f.name)}" loading="lazy"
-          onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
-       <div class="file-icon type-${f.type}" style="display:none">
-         <div class="icon-glyph">${ICONS[f.type]}</div>
-         <div class="icon-ext">${f.ext}</div>
-       </div>`
+    ? `<img src="${imgSrc}" alt="${esc(f.name)}" loading="lazy"
+          onerror="imgFallback(this, ${i})" />`
     : `<div class="file-icon type-${f.type}">
          <div class="icon-glyph">${ICONS[f.type] || '📁'}</div>
          <div class="icon-ext">${f.ext}</div>
@@ -751,7 +759,7 @@ function cardHTML(f, i) {
        ${f.type === 'videos' ? `<div class="play-overlay"><div class="play-btn">▶</div></div>` : ''}`;
 
   return `
-    <div class="card" style="animation-delay:${delay}ms" onclick='openFile(${JSON.stringify(f).replace(/'/g,"&#39;")})'>
+    <div class="card" style="animation-delay:${delay}ms" onclick="openFileByIndex(${i})">
       <div class="card-thumb">${thumbHTML}</div>
       <div class="card-body">
         <div class="card-name" title="${esc(f.name)}">${esc(f.name)}</div>
@@ -761,10 +769,31 @@ function cardHTML(f, i) {
         </div>
       </div>
       <div class="card-actions">
-        <button class="btn-open" onclick="event.stopPropagation();openFile(${JSON.stringify(f).replace(/'/g,"&#39;")})">Open</button>
+        <button class="btn-open" onclick="event.stopPropagation();openFileByIndex(${i})">Open</button>
         <a class="btn-dl" href="${f.dlUrl}" download="${esc(f.name)}" onclick="event.stopPropagation()" title="Download">↓</a>
       </div>
     </div>`;
+}
+
+// Image thumbnail fallback chain: dlUrl → rawUrl → icon
+function imgFallback(imgEl, idx) {
+  const f = FILE_MAP[idx];
+  if (!f) return;
+  if (imgEl.src !== f.rawUrl && f.rawUrl) {
+    imgEl.src = f.rawUrl;
+  } else {
+    // Replace img with icon
+    const parent = imgEl.parentElement;
+    parent.innerHTML = `<div class="file-icon type-images">
+      <div class="icon-glyph">🖼️</div>
+      <div class="icon-ext">${f.ext}</div>
+    </div>`;
+  }
+}
+
+function openFileByIndex(i) {
+  const f = FILE_MAP[i];
+  if (f) openFile(f);
 }
 
 // ── Modal ─────────────────────────────────────────
@@ -786,76 +815,88 @@ function openFile(f) {
 }
 
 function buildPreview(f, body) {
-  const url    = f.url;      // jsDelivr CDN (CORS-friendly)
-  const rawurl = f.rawUrl;   // GitHub raw (fallback)
+  // dlUrl = GitHub's own download_url — always works, no CORS issues for display
+  // rawUrl = raw.githubusercontent.com — fallback
+  const primary = f.dlUrl || f.rawUrl;
+  const fallback = f.rawUrl;
 
   if (f.type === 'images') {
     // ── IMAGE ──
     const img = new Image();
     img.className = 'preview-img';
     img.alt = f.name;
+    img.style.cssText = 'max-width:100%;max-height:75vh;object-fit:contain;display:block;border-radius:4px;';
     img.onload = () => { body.innerHTML = ''; body.appendChild(img); };
     img.onerror = () => {
-      // fallback to direct raw URL
-      const img2 = new Image();
-      img2.className = 'preview-img';
-      img2.alt = f.name;
-      img2.onload = () => { body.innerHTML = ''; body.appendChild(img2); };
-      img2.onerror = () => {
-        body.innerHTML = genericPreview(f, '❌ Image failed to load.<br>Try the Download button.');
-      };
-      img2.src = rawurl;
+      if (img.src !== fallback) {
+        img.src = fallback;
+      } else {
+        body.innerHTML = genericPreview(f, '❌ Image could not be loaded. Use the Download button to view it.');
+      }
     };
-    img.src = url;
+    img.src = primary;
 
   } else if (f.type === 'videos') {
     // ── VIDEO ──
+    const mimeMap = { mp4:'video/mp4', webm:'video/webm', mov:'video/mp4', avi:'video/x-msvideo', mkv:'video/x-matroska', m4v:'video/mp4' };
+    const mime = mimeMap[f.ext] || 'video/mp4';
     body.innerHTML = `
-      <video class="preview-video" controls autoplay playsinline>
-        <source src="${url}" type="video/${f.ext === 'mov' ? 'mp4' : f.ext}">
-        <source src="${rawurl}">
-        Your browser does not support this video format.
+      <video class="preview-video" controls autoplay playsinline
+        style="max-width:100%;max-height:75vh;display:block;border-radius:4px;background:#000;">
+        <source src="${primary}" type="${mime}">
+        <source src="${fallback}" type="${mime}">
+        Your browser does not support this video.
       </video>`;
 
   } else if (f.type === 'audio') {
     // ── AUDIO ──
+    const mimeMap = { mp3:'audio/mpeg', wav:'audio/wav', ogg:'audio/ogg', flac:'audio/flac', aac:'audio/aac', m4a:'audio/mp4', opus:'audio/opus' };
+    const mime = mimeMap[f.ext] || 'audio/mpeg';
     body.innerHTML = `
       <div class="audio-preview">
         <div class="audio-art">🎵</div>
         <div class="audio-filename">${esc(f.name)}</div>
-        <audio controls autoplay>
-          <source src="${url}" type="audio/${f.ext}">
-          <source src="${rawurl}">
-          Your browser does not support this audio format.
+        <audio controls autoplay style="width:100%;max-width:500px;accent-color:var(--accent2);">
+          <source src="${primary}" type="${mime}">
+          <source src="${fallback}">
         </audio>
       </div>`;
 
   } else if (f.type === 'pdfs') {
-    // ── PDF — try native embed first, fallback to Google Docs viewer ──
+    // ── PDF — Google Docs Viewer is most reliable across browsers ──
+    const gdocsUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(primary)}&embedded=true`;
     body.innerHTML = `
-      <iframe class="preview-pdf"
-        src="${url}"
-        title="${esc(f.name)}"
-        onerror="this.src='https://docs.google.com/viewer?url=${encodeURIComponent(rawurl)}&embedded=true'">
-      </iframe>`;
+      <iframe class="preview-pdf" src="${gdocsUrl}"
+        style="width:100%;height:75vh;border:none;display:block;"
+        title="${esc(f.name)}">
+      </iframe>
+      <div style="position:absolute;bottom:0.5rem;right:0.5rem;font-size:0.7rem;color:var(--muted);background:var(--surface);padding:0.3rem 0.6rem;border-radius:6px;">
+        If PDF doesn't load, <a href="${primary}" target="_blank" style="color:var(--accent)">open directly</a>
+      </div>`;
 
   } else {
     // ── TEXT / CODE / DOCS ──
-    const isText = ['txt','md','csv','json','xml','js','ts','py','css','html','htm','yaml','yml','sh','log'].includes(f.ext);
-    if (isText) {
-      // fetch text content and display
-      fetch(url)
-        .catch(() => fetch(rawurl))  // fallback
-        .then(r => {
-          if (!r.ok) throw new Error('fetch failed');
-          return r.text();
-        })
+    const textExts = ['txt','md','csv','json','xml','js','ts','py','css','html','htm','yaml','yml','sh','log','ini','env'];
+    const officeExts = ['docx','doc','pptx','ppt','xlsx','xls'];
+
+    if (textExts.includes(f.ext)) {
+      fetch(primary)
+        .then(r => { if (!r.ok) throw new Error(); return r.text(); })
+        .catch(() => fetch(fallback).then(r => r.text()))
         .then(text => {
           body.innerHTML = `<pre class="text-preview">${escHtml(text)}</pre>`;
         })
         .catch(() => {
-          body.innerHTML = genericPreview(f, 'Could not load preview. Use Download to view this file.');
+          body.innerHTML = genericPreview(f, 'Could not load text preview. Use Download to view this file.');
         });
+    } else if (officeExts.includes(f.ext)) {
+      // Office files: use Microsoft Online Viewer
+      const officeUrl = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(primary)}`;
+      body.innerHTML = `
+        <iframe src="${officeUrl}"
+          style="width:100%;height:75vh;border:none;display:block;"
+          title="${esc(f.name)}">
+        </iframe>`;
     } else {
       body.innerHTML = genericPreview(f, 'Preview not available for this file type.<br>Click Download to save it.');
     }
@@ -905,3 +946,4 @@ loadAll();
 </script>
 </body>
 </html>
+
