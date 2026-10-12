@@ -1,0 +1,5 @@
+# depslib dependency file v1.0
+1772050389 source:/media/spyder/Secondary-Disk/Github/test/main.cpp
+	<SDL2/SDL.h>
+	<SDL2/SDL_mixer.h>
+
