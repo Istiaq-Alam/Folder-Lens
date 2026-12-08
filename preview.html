@@ -1,0 +1,2748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Folder Lens — Local File Visualizer</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github-dark.min.css" />
+<style>
+  :root{
+    --bg:#08090c;
+    --panel:#0f1216;
+    --panel-2:#12161c;
+    --panel-3:#171c23;
+    --border:#272c34;
+    --border-soft:#1d222a;
+    --text:#e4e4e7;
+    --muted:#a1a1aa;
+    --dim:#71717a;
+    --accent:#38bdf8;
+    --accent-2:#818cf8;
+    --green:#4ade80;
+    --amber:#fbbf24;
+    --pink:#f472b6;
+    --red:#f87171;
+    --cyan:#22d3ee;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;
+    -webkit-font-smoothing:antialiased;overflow:hidden;
+  }
+  button{font:inherit;color:inherit;cursor:pointer}
+  input{font:inherit}
+  a{color:var(--accent)}
+  ::selection{background:#0ea5e955}
+  ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#2b313a;border-radius:8px;border:3px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:#3b434f;background-clip:content-box}
+  code,kbd,samp,pre{font-family:var(--mono)}
+
+  /* ---------- App shell ---------- */
+  #app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100vh}
+  aside{
+    display:flex;flex-direction:column;min-height:0;background:var(--panel);
+    border-right:1px solid var(--border);position:relative;z-index:30;
+  }
+  .brand{display:flex;align-items:center;gap:11px;padding:18px 16px 14px}
+  .logo{
+    width:32px;height:32px;border-radius:9px;flex:0 0 auto;
+    background:linear-gradient(135deg,#38bdf8,#818cf8 65%,#c084fc);
+    display:grid;place-items:center;color:#06121c;font-weight:900;font-size:12px;font-family:var(--mono);
+    box-shadow:0 0 26px #38bdf833;
+  }
+  .brand h1{font-size:14px;margin:0;letter-spacing:.2px;font-weight:650}
+  .brand p{margin:2px 0 0;font-size:10.5px;color:var(--dim);font-family:var(--mono);letter-spacing:.3px}
+  .sidebar-body{padding:4px 12px 0;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+  .open-btn{
+    display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+    padding:10px 12px;border-radius:9px;border:1px solid #0ea5e94d;
+    background:linear-gradient(180deg,#0ea5e9,#0284c7);color:#031018;font-weight:700;font-size:12.5px;
+    letter-spacing:.2px;transition:transform .12s ease,box-shadow .12s ease,filter .12s ease;
+    box-shadow:0 6px 20px #0ea5e922;
+  }
+  .open-btn:hover{filter:brightness(1.08);box-shadow:0 8px 24px #0ea5e933}
+  .open-btn:active{transform:translateY(1px)}
+  .open-btn svg{width:15px;height:15px}
+  .folder-current{
+    display:none;align-items:center;gap:7px;padding:7px 10px;background:#0a0d11;
+    border:1px solid var(--border-soft);border-radius:8px;font-family:var(--mono);font-size:11px;color:var(--muted);
+  }
+  .folder-current.show{display:flex}
+  .folder-current .dot{width:6px;height:6px;border-radius:99px;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .folder-current .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .search-wrap{position:relative}
+  .search-wrap .search-ico{
+    position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--dim);
+    font-size:12px;pointer-events:none;line-height:1;
+  }
+  .search-wrap input{
+    width:100%;padding:8px 10px 8px 29px;background:#0a0d11;border:1px solid var(--border);
+    border-radius:8px;color:var(--text);font-size:12px;outline:none;transition:border-color .15s,box-shadow .15s;
+  }
+  .search-wrap input::placeholder{color:#52525b}
+  .search-wrap input:focus{border-color:#0ea5e988;box-shadow:0 0 0 3px #0ea5e91a}
+  #tree{flex:1;min-height:0;overflow:auto;padding:2px 0 14px;margin:0 -4px;overscroll-behavior:contain}
+  .tree-dir,.tree-file{
+    display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:transparent;
+    padding:5px 8px 5px calc(8px + var(--depth,0) * 13px);border-radius:6px;color:var(--muted);
+    font-size:12px;line-height:1.4;position:relative;
+  }
+  .tree-dir:hover,.tree-file:hover{background:#ffffff08;color:var(--text)}
+  .tree-file.active{background:#0ea5e91c;color:#e0f2fe;box-shadow:inset 2px 0 0 var(--accent)}
+  .tree-dir{padding-top:6px;padding-bottom:6px;font-weight:550;color:#c4c4cc}
+  .chev{
+    width:9px;height:9px;flex:0 0 auto;display:inline-block;position:relative;opacity:.65;
+  }
+  .chev::before{
+    content:"";position:absolute;left:1px;top:1px;width:5px;height:5px;
+    border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+    transform:rotate(-45deg);transition:transform .12s ease;
+  }
+  .chev.open::before{transform:rotate(45deg);left:0;top:0}
+  .tname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tcount{font-family:var(--mono);font-size:9.5px;color:#52525b;padding-right:2px}
+  .tpath{
+    max-width:42%;font-family:var(--mono);font-size:9px;color:#52525b;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;
+  }
+  .ext-badge{
+    flex:0 0 auto;min-width:31px;text-align:center;padding:2px 4px;border-radius:4px;
+    font-family:var(--mono);font-size:8.5px;font-weight:800;letter-spacing:.5px;
+  }
+  .ext-badge.css{background:#1d4ed833;color:#93c5fd;border:1px solid #3b82f640}
+  .ext-badge.js{background:#ca8a0433;color:#fde68a;border:1px solid #eab30840}
+  .ext-badge.sql{background:#05966933;color:#6ee7b7;border:1px solid #10b98140}
+  .ext-badge.json{background:#7c3aed33;color:#c4b5fd;border:1px solid #8b5cf640}
+  .ext-badge.md{background:#db277733;color:#f9a8d4;border:1px solid #ec489940}
+  .tree-empty{padding:18px 12px;font-size:11.5px;color:var(--dim);text-align:center;line-height:1.6}
+  .sidebar-foot{
+    flex:0 0 auto;border-top:1px solid var(--border-soft);padding:10px 16px;
+    display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--dim);font-family:var(--mono);
+  }
+  .sidebar-foot span{white-space:nowrap}
+
+  main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .topbar{
+    flex:0 0 auto;height:58px;display:flex;align-items:center;gap:12px;padding:0 20px;
+    border-bottom:1px solid var(--border);background:#0b0d11db;backdrop-filter:blur(10px);z-index:20;
+  }
+  .menu-btn{
+    display:none;width:32px;height:32px;border-radius:7px;border:1px solid var(--border);
+    background:var(--panel-2);align-items:center;justify-content:center;font-size:15px;color:var(--muted);
+  }
+  .path{
+    flex:1;min-width:0;display:flex;align-items:center;gap:8px;
+    font-family:var(--mono);font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;
+  }
+  .path .crumb-root{color:#52525b}
+  .path .crumb-file{color:var(--text);overflow:hidden;text-overflow:ellipsis}
+  .path .sep{color:#3f3f46}
+  .top-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  .segmented{
+    display:flex;gap:2px;padding:3px;background:#07090c;border:1px solid var(--border);border-radius:9px;
+  }
+  .seg-btn{
+    padding:6px 13px;border:0;background:transparent;border-radius:6px;
+    color:var(--muted);font-size:11.5px;font-weight:600;transition:background .15s,color .15s;white-space:nowrap;
+  }
+  .seg-btn:hover:not(:disabled){color:var(--text)}
+  .seg-btn.active{background:#1e293b;color:#f1f5f9;box-shadow:inset 0 1px 0 #ffffff10}
+  .seg-btn:disabled{opacity:.38;cursor:not-allowed}
+  #viewport{flex:1;min-height:0;overflow:auto;position:relative;scroll-behavior:smooth}
+  #content{padding:22px;max-width:1600px;margin:0 auto;min-height:100%}
+  .mobile-backdrop{display:none}
+
+  /* ---------- Shared components ---------- */
+  .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .page-head h2{margin:0;font-size:18px;letter-spacing:-.2px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .page-head .sub{margin:5px 0 0;color:var(--dim);font-size:11.5px;font-family:var(--mono)}
+  .head-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .chip{
+    display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--border);
+    border-radius:999px;background:#0d1117;font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap;
+  }
+  .chip b{color:var(--text);font-weight:600}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);min-width:0}
+  .muted{color:var(--dim)}
+  .mono{font-family:var(--mono)}
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--border);
+    border-radius:7px;background:var(--panel-2);color:var(--muted);font-size:11.5px;font-weight:600;
+    transition:border-color .15s,color .15s,background .15s;
+  }
+  .btn:hover{color:var(--text);border-color:#3f4754;background:var(--panel-3)}
+  .btn.accent{border-color:#0ea5e966;background:#082f49;color:#bae6fd}
+  .btn.accent:hover{background:#0c4a6e}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .icon-btn{
+    width:26px;height:26px;display:grid;place-items:center;border:1px solid var(--border);
+    background:#0c0f13;border-radius:6px;color:var(--muted);font-size:13px;line-height:1;
+  }
+  .icon-btn:hover{color:var(--text);border-color:#3f4754}
+  .alert{
+    display:flex;gap:11px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);
+    background:var(--panel-2);margin-bottom:14px;font-size:12.5px;line-height:1.55;
+  }
+  .alert .a-ico{
+    flex:0 0 auto;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:11px;font-weight:800;margin-top:1px;
+  }
+  .alert strong{display:block;margin-bottom:2px;font-size:12.5px}
+  .alert p{margin:0;color:var(--muted)}
+  .alert code{font-size:11px;color:#fca5a5;word-break:break-word}
+  .alert .alert-act{margin-left:auto;align-self:center;flex:0 0 auto}
+  .alert-error{border-color:#7f1d1d;background:#1c0a0a}
+  .alert-error .a-ico{background:#7f1d1d;color:#fecaca}
+  .alert-warn{border-color:#78350f;background:#1a1005}
+  .alert-warn .a-ico{background:#78350f;color:#fde68a}
+  .alert-info{border-color:#164e63;background:#06151d}
+  .alert-info .a-ico{background:#164e63;color:#a5f3fc}
+  .alert-success{border-color:#14532d;background:#04140a}
+  .alert-success .a-ico{background:#14532d;color:#bbf7d0}
+
+  .empty{
+    min-height:calc(100vh - 120px);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:30px 20px;
+  }
+  .empty-icon{
+    width:74px;height:74px;border-radius:20px;display:grid;place-items:center;margin-bottom:22px;
+    border:1px solid #0ea5e94d;background:radial-gradient(circle at 30% 20%,#0ea5e922,transparent 60%),#0c1116;
+    font-family:var(--mono);font-size:26px;color:#7dd3fc;box-shadow:0 0 40px #0ea5e91a;
+  }
+  .empty h2{margin:0 0 8px;font-size:23px;letter-spacing:-.5px}
+  .empty p{margin:0;color:var(--muted);max-width:520px;line-height:1.65;font-size:13px}
+  .empty .btn{margin-top:22px;padding:10px 18px;font-size:12.5px}
+  .empty-note{margin-top:16px;font-size:10.5px;color:#52525b;font-family:var(--mono)}
+  .empty-chips{display:flex;gap:6px;margin-top:26px;flex-wrap:wrap;justify-content:center}
+  .empty-chips .chip{background:#0b0f14}
+  .empty-drop-note{margin-top:18px;font-size:11.5px;color:var(--dim)}
+  kbd{
+    background:#181c23;border:1px solid #313741;border-bottom-width:2px;border-radius:4px;
+    padding:1px 5px;font-size:10px;color:var(--muted);
+  }
+
+  /* ---------- Loading overlay ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:90;display:grid;place-items:center;
+    background:rgba(4,6,9,.72);backdrop-filter:blur(4px);
+    opacity:0;pointer-events:none;transition:opacity .18s ease;
+  }
+  .overlay.show{opacity:1;pointer-events:auto}
+  .loader-box{
+    display:flex;align-items:center;gap:18px;padding:24px 30px;min-width:310px;
+    background:#0c1015;border:1px solid #2a323c;border-radius:16px;
+    box-shadow:0 30px 70px #000c,inset 0 1px 0 #ffffff08;
+  }
+  .spinner{
+    width:38px;height:38px;flex:0 0 auto;border-radius:50%;
+    border:2px solid #1e293b;border-top-color:var(--accent);border-right-color:#818cf8aa;
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .loader-title{font-size:13px;font-weight:600;letter-spacing:.1px}
+  .loader-sub{font-size:10.5px;color:var(--dim);font-family:var(--mono);margin-top:4px}
+
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,14px);z-index:100;
+    background:#10161d;border:1px solid #2f3946;border-radius:9px;padding:9px 15px;
+    font-size:12px;color:#dbeafe;box-shadow:0 18px 40px #000a;opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;max-width:80vw;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.err{border-color:#7f1d1d;color:#fecaca}
+  .drop-hint{
+    position:fixed;inset:14px;z-index:85;border:2px dashed #0ea5e9aa;border-radius:18px;
+    background:#04121bcc;backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;
+    flex-direction:column;gap:10px;pointer-events:none;
+  }
+  body.dragging .drop-hint{display:flex}
+  .drop-hint b{font-size:20px}
+  .drop-hint span{font-size:12px;color:var(--muted);font-family:var(--mono)}
+
+  /* ---------- CSS visualizer ---------- */
+  .panel-title{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:13px;font-weight:600}
+  .panel-title .count{font-family:var(--mono);font-size:10px;color:var(--dim);font-weight:400;background:#0b0e12;border:1px solid var(--border-soft);padding:2px 7px;border-radius:99px}
+  .palette-card{padding:15px 16px 16px;margin-bottom:16px}
+  .var-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+  .var-tile{
+    display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-soft);
+    border-radius:8px;background:#0b0e12;text-align:left;min-width:0;transition:border-color .15s,background .15s;
+  }
+  .var-tile:hover{border-color:#0ea5e955;background:#0d1218}
+  .var-swatch{
+    width:30px;height:30px;flex:0 0 auto;border-radius:7px;border:1px solid #ffffff1f;
+    background-color:transparent;
+    background-image:linear-gradient(45deg,#1c2128 25%,transparent 25%),linear-gradient(-45deg,#1c2128 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1c2128 75%),linear-gradient(-45deg,transparent 75%,#1c2128 75%);
+    background-size:8px 8px;background-position:0 0,0 4px,4px -4px,-4px 0;
+    box-shadow:inset 0 0 0 1px #0006;
+  }
+  .var-swatch.no-color{display:grid;place-items:center;background-image:none;background-color:#10151b;color:#64748b;font-family:var(--mono);font-size:11px}
+  .var-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+  .var-name{font-family:var(--mono);font-size:10.5px;color:#93c5fd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .var-value{font-family:var(--mono);font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rules-stack{display:flex;flex-direction:column;gap:10px}
+  .rule-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  .rule-head{
+    display:flex;align-items:center;gap:10px;padding:8px 12px;background:#11151b;
+    border-bottom:1px solid var(--border-soft);min-height:36px;
+  }
+  .rule-head .selector{
+    flex:1;min-width:0;font-family:var(--mono);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .sel-class{color:#7dd3fc}
+  .sel-id{color:#f0abfc}
+  .sel-tag{color:#86efac}
+  .sel-pseudo{color:#fcd34d}
+  .sel-attr{color:#fdba74}
+  .sel-comb{color:#71717a}
+  .rule-body{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:0;align-items:stretch}
+  .decl-list{padding:8px 0;min-width:0;border-right:1px solid var(--border-soft)}
+  .decl{
+    display:flex;align-items:baseline;gap:6px;padding:3px 12px;font-family:var(--mono);font-size:11px;line-height:1.55;
+  }
+  .decl:hover{background:#ffffff04}
+  .decl .prop{color:#93c5fd;flex:0 0 auto}
+  .decl .colon{color:#52525b}
+  .decl .val{color:#e4e4e7;min-width:0;word-break:break-word}
+  .swatch{
+    display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #ffffff2b;
+    margin-right:5px;vertical-align:-1px;background-color:transparent;
+    background-image:linear-gradient(45deg,#252b34 25%,transparent 25%),linear-gradient(-45deg,#252b34 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#252b34 75%),linear-gradient(-45deg,transparent 75%,#252b34 75%);
+    background-size:6px 6px;background-position:0 0,0 3px,3px -3px,-3px 0;
+  }
+  .preview-pane{padding:10px 12px;display:flex;flex-direction:column;gap:7px;background:#0a0d11;min-width:0}
+  .preview-label{font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:#52525b;font-family:var(--mono)}
+  .preview-stage{
+    flex:1;display:flex;align-items:center;justify-content:center;min-height:74px;padding:10px;
+    border:1px dashed #2a3038;border-radius:8px;overflow:hidden;
+    background:radial-gradient(circle at 50% 0,#ffffff05,transparent 70%);
+  }
+  .preview-sample{
+    display:inline-block;max-width:100%;padding:10px 16px;border-radius:6px;
+    background:#1e293b;color:#e2e8f0;border:1px solid #334155;
+    font-family:var(--sans);font-size:13px;font-weight:500;line-height:1.4;word-break:break-word;
+  }
+  .preview-applied{font-size:9px;color:#3f3f46;font-family:var(--mono);text-align:right}
+  .media-group{border:1px solid #24304a;border-radius:10px;background:#0a1018;overflow:hidden}
+  .media-group>summary{
+    cursor:pointer;list-style:none;display:flex;align-items:center;gap:9px;padding:9px 12px;
+    font-family:var(--mono);font-size:11px;color:#93c5fd;background:#0c1420;border-bottom:1px solid #1b2740;
+  }
+  .media-group>summary::-webkit-details-marker{display:none}
+  .media-group>summary::before{content:"▸";font-size:9px;color:#60a5fa;transition:transform .12s}
+  .media-group[open]>summary::before{transform:rotate(90deg)}
+  .media-group>summary .mcount{margin-left:auto;color:#475569;font-size:9.5px}
+  .media-body{padding:10px;display:flex;flex-direction:column;gap:8px}
+  .atrule-body{padding:9px 12px;font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:pre-wrap;max-height:220px;overflow:auto}
+
+  /* ---------- JS visualizer ---------- */
+  .js-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+  .graph-card{overflow:hidden}
+  .graph-head{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:10px 13px;border-bottom:1px solid var(--border-soft);background:#10141a;
+  }
+  .graph-head h3{margin:0;font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .graph-head .sub{font-family:var(--mono);font-size:9.5px;color:var(--dim);font-weight:400}
+  .graph-tools{display:flex;align-items:center;gap:4px}
+  .graph-tools .icon-btn{width:27px;height:25px;font-size:14px;border-radius:5px}
+  .graph-tools .fit-btn{font-size:9.5px;width:auto;padding:0 8px;font-family:var(--mono);letter-spacing:.4px}
+  .graph-viewport{
+    position:relative;height:min(58vh,560px);overflow:hidden;cursor:grab;touch-action:none;
+    background-color:#080b0e;
+    background-image:radial-gradient(circle at 1px 1px,#272c34 1px,transparent 0);
+    background-size:22px 22px;
+  }
+  .graph-viewport.grabbing{cursor:grabbing}
+  .graph-stage{position:absolute;left:0;top:0;transform-origin:0 0;padding:24px;will-change:transform}
+  .graph-stage svg{max-width:none!important;height:auto;display:block}
+  .graph-stage .node{cursor:pointer}
+  .graph-stage .node:hover rect,.graph-stage .node:hover polygon,.graph-stage .node:hover circle,.graph-stage .node:hover path{
+    stroke:#38bdf8!important;stroke-width:2px!important;
+  }
+  .graph-stage .node.node-selected rect,.graph-stage .node.node-selected polygon,.graph-stage .node.node-selected circle,.graph-stage .node.node-selected path{
+    stroke:#38bdf8!important;stroke-width:2.6px!important;filter:drop-shadow(0 0 5px #38bdf8aa);
+  }
+  .graph-hint{padding:7px 13px;border-top:1px solid var(--border-soft);font-size:10px;color:#52525b;font-family:var(--mono)}
+  .graph-loading{padding:40px;text-align:center;color:var(--dim);font-family:var(--mono);font-size:11px}
+  .fn-inspector{position:sticky;top:0;padding:14px;min-height:170px}
+  .insp-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .insp-head .kind{font-size:8px;letter-spacing:.5px;font-family:var(--mono);color:#93c5fd;background:#1d4ed833;border:1px solid #3b82f640;padding:2px 5px;border-radius:4px;text-transform:uppercase}
+  .insp-head code{font-size:12.5px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis}
+  .insp-meta{display:flex;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:9.5px;color:var(--dim);margin-bottom:12px}
+  .insp-section{border-top:1px solid var(--border-soft);padding-top:9px;margin-top:9px}
+  .insp-section h4{margin:0 0 6px;font-size:9px;letter-spacing:.8px;text-transform:uppercase;color:#52525b;font-weight:700}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chips button{
+    padding:3px 7px;border-radius:5px;border:1px solid var(--border);background:#0b0e12;
+    color:#bae6fd;font-family:var(--mono);font-size:9.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .chips button:hover{border-color:#0ea5e977;background:#0b1a24}
+  .param-chip{font-family:var(--mono);font-size:9.5px;color:#fcd34d;background:#1c140533;border:1px solid #a1620740;padding:2px 6px;border-radius:4px}
+  .call-fallback{padding:10px}
+  .call-fn{border:1px solid var(--border-soft);border-radius:8px;padding:8px 10px;margin-bottom:7px;background:#0b0e12}
+  .call-fn .nm{font-family:var(--mono);font-size:11.5px;color:#e2e8f0}
+  .call-fn .ln{float:right;font-family:var(--mono);font-size:9px;color:#52525b}
+  .call-fn .calls{margin-top:6px;display:flex;gap:5px;flex-wrap:wrap}
+  .call-fn .calls span{font-family:var(--mono);font-size:9px;color:#7dd3fc;background:#0c1a24;border:1px solid #164e63;padding:1px 5px;border-radius:4px}
+  .fn-card-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:7px;padding:10px}
+
+  /* ---------- SQL visualizer ---------- */
+  .sql-tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:18px}
+  .sql-table-card{overflow:hidden}
+  .sql-table-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#10161a;border-bottom:1px solid var(--border-soft)}
+  .sql-table-head .tbl-ico{font-size:11px;color:#6ee7b7;opacity:.9}
+  .sql-table-head h3{margin:0;font-family:var(--mono);font-size:12.5px;color:#e2e8f0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sql-table-head .cols{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--dim);white-space:nowrap}
+  .sql-cols{max-height:330px;overflow:auto}
+  .sql-col{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:7px 12px;border-bottom:1px solid #171c22}
+  .sql-col:last-child{border-bottom:0}
+  .sql-col-name{flex:0 0 auto;font-family:var(--mono);font-size:11px;color:#e4e4e7;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sql-type{font-family:var(--mono);font-size:9px;color:#7dd3fc;background:#082f494d;border:1px solid #0c4a6e;padding:1px 5px;border-radius:4px;text-transform:lowercase;white-space:nowrap}
+  .sql-badges{display:flex;flex-wrap:wrap;gap:3px;margin-left:auto;justify-content:flex-end}
+  .sql-badge{font-family:var(--mono);font-size:7.5px;letter-spacing:.3px;font-weight:700;padding:2px 4px;border-radius:3px;white-space:nowrap}
+  .sql-badge.pk{background:#78350f55;color:#fcd34d;border:1px solid #92400e}
+  .sql-badge.fk{background:#1e3a8a55;color:#93c5fd;border:1px solid #1d4ed8}
+  .sql-badge.nn{background:#3f3f4655;color:#d4d4d8;border:1px solid #52525b}
+  .sql-badge.uq{background:#4c1d9555;color:#d8b4fe;border:1px solid #7e22ce}
+  .sql-ref{width:100%;text-align:right;font-family:var(--mono);font-size:8.5px;color:#64748b;margin-top:2px}
+  .sql-default{width:100%;text-align:right;font-family:var(--mono);font-size:8.5px;color:#475569;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sql-inserts{display:flex;flex-direction:column;gap:12px}
+  .sql-insert{overflow:hidden}
+  .sql-insert-head{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#10161a;border-bottom:1px solid var(--border-soft);flex-wrap:wrap}
+  .sql-insert-head .stmt{font-family:var(--mono);font-size:10.5px;color:#6ee7b7}
+  .sql-insert-head .stmt b{color:#a7f3d0;font-weight:600}
+  .sql-insert-head .rows{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--dim);white-space:nowrap}
+  .table-scroll{overflow:auto;max-height:380px}
+  table.data{border-collapse:separate;border-spacing:0;width:100%;font-family:var(--mono);font-size:10.5px}
+  table.data th{
+    position:sticky;top:0;z-index:2;background:#131a21;color:#93c5fd;font-weight:600;text-align:left;
+    padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-size:9.5px;letter-spacing:.3px;
+  }
+  table.data td{padding:6px 10px;border-bottom:1px solid #161b21;color:#d4d4d8;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top}
+  table.data tr:nth-child(even) td{background:#ffffff02}
+  table.data tr:hover td{background:#0ea5e90f}
+  table.data td.idx{color:#3f3f46;width:34px;text-align:right}
+  .sql-null{color:#71717a;font-style:italic}
+  .sql-num{color:#fbbf24}
+  .sql-str{color:#86efac}
+  .sql-expr{color:#c084fc}
+
+  /* ---------- JSON visualizer ---------- */
+  .json-summary{padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .json-summary .spacer{flex:1}
+  .json-root{display:flex;flex-direction:column;gap:8px}
+  .json-box{border:1px solid var(--border);border-radius:10px;background:#0c1014;overflow:hidden}
+  .json-box[data-depth="0"]{border-color:#2b3947;background:#0b0f14}
+  .json-box[data-depth="1"]{border-color:#243040}
+  .json-box-head{
+    display:flex;align-items:center;gap:7px;padding:7px 10px;background:#11161c;cursor:pointer;
+    user-select:none;min-height:32px;
+  }
+  .json-box-head:hover{background:#141b23}
+  .json-caret{
+    width:8px;height:8px;flex:0 0 auto;position:relative;opacity:.7;transition:transform .12s;
+  }
+  .json-caret::before{
+    content:"";position:absolute;left:0;top:0;width:5px;height:5px;border-right:1.5px solid #94a3b8;
+    border-bottom:1.5px solid #94a3b8;transform:rotate(-45deg);transition:transform .12s;
+  }
+  .json-box.collapsed .json-caret::before{transform:rotate(45deg);left:0;top:-1px}
+  .json-key{font-family:var(--mono);font-size:11px;color:#e4e4e7;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .json-key.root{color:#7dd3fc}
+  .json-kind{font-family:var(--mono);font-size:8.5px;letter-spacing:.4px;text-transform:uppercase;padding:2px 5px;border-radius:3px;border:1px solid var(--border);color:var(--dim);background:#0a0d11}
+  .json-kind.obj{color:#c4b5fd;border-color:#4c1d95}
+  .json-kind.arr{color:#f9a8d4;border-color:#831843}
+  .json-meta{margin-left:auto;font-family:var(--mono);font-size:8.5px;color:#52525b;white-space:nowrap}
+  .json-box-body{padding:8px;border-top:1px solid #1a2028;display:flex;flex-direction:column;gap:6px}
+  .json-box.collapsed>.json-box-body{display:none}
+  .json-leaves{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:5px}
+  .json-tile{
+    display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 9px;
+    background:#080b0e;border:1px solid #1a2028;border-radius:6px;font-family:var(--mono);font-size:10.5px;min-width:0;
+  }
+  .json-tile:hover{border-color:#2c3540}
+  .json-tile .jk{color:#93c5fd;flex:0 0 auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .json-tile .jv{color:#e4e4e7;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+  .jv-string{color:#86efac}
+  .jv-number{color:#fbbf24}
+  .jv-boolean{color:#67e8f9}
+  .jv-null{color:#71717a;font-style:italic}
+  .json-children{display:flex;flex-direction:column;gap:6px;padding-left:11px;border-left:1px dashed #262d36;margin-left:3px}
+
+  /* ---------- Markdown visualizer ---------- */
+  .md-wrap{max-width:940px;margin:0 auto}
+  .md-card{background:#0e1116;border:1px solid var(--border);border-radius:14px;padding:34px 42px}
+  .markdown-body{font-size:15px;line-height:1.75;color:#d4d4d8;word-wrap:break-word}
+  .markdown-body>*:first-child{margin-top:0}
+  .markdown-body>*:last-child{margin-bottom:0}
+  .markdown-body h1,.markdown-body h2,.markdown-body h3,.markdown-body h4,.markdown-body h5,.markdown-body h6{
+    color:#f4f4f5;line-height:1.3;margin:1.7em 0 .6em;font-weight:650;letter-spacing:-.2px;
+  }
+  .markdown-body h1{font-size:1.95em;border-bottom:1px solid #272c34;padding-bottom:.35em}
+  .markdown-body h2{font-size:1.45em;border-bottom:1px solid #22272e;padding-bottom:.3em}
+  .markdown-body h3{font-size:1.18em}
+  .markdown-body h4{font-size:1em}
+  .markdown-body p{margin:0 0 1em}
+  .markdown-body a{color:#7dd3fc;text-decoration:none;border-bottom:1px solid #0ea5e955}
+  .markdown-body a:hover{border-bottom-color:#7dd3fc}
+  .markdown-body strong{color:#f4f4f5}
+  .markdown-body ul,.markdown-body ol{padding-left:1.6em;margin:0 0 1em}
+  .markdown-body li{margin:.25em 0}
+  .markdown-body li::marker{color:#64748b}
+  .markdown-body hr{border:0;border-top:1px solid #272c34;margin:1.8em 0}
+  .markdown-body blockquote{
+    margin:0 0 1em;padding:.4em 1em;border-left:3px solid #0ea5e9;background:#0b1720;
+    color:#a1a1aa;border-radius:0 8px 8px 0;
+  }
+  .markdown-body blockquote p:last-child{margin-bottom:0}
+  .markdown-body code{font-family:var(--mono);font-size:.85em}
+  .markdown-body :not(pre)>code{background:#ffffff0d;border:1px solid #ffffff12;border-radius:5px;padding:.13em .38em;color:#fca5a5}
+  .markdown-body pre{background:#080b0e;border:1px solid #262c34;border-radius:10px;padding:14px 16px;overflow:auto;margin:0 0 1.2em;line-height:1.6}
+  .markdown-body pre code{background:transparent!important;padding:0!important;border:0!important;font-size:12.5px;color:#e4e4e7}
+  .markdown-body pre code.hljs{background:transparent!important}
+  .markdown-body table{border-collapse:collapse;width:100%;margin:0 0 1.2em;font-size:13px;display:block;overflow:auto}
+  .markdown-body table th,.markdown-body table td{border:1px solid #2a3038;padding:7px 11px;text-align:left}
+  .markdown-body table th{background:#151a21;color:#f4f4f5;font-weight:600}
+  .markdown-body table tr:nth-child(even) td{background:#ffffff02}
+  .markdown-body img{max-width:100%;border-radius:8px;border:1px solid #272c34}
+  .markdown-body .task-list-item{list-style:none;margin-left:-1.3em}
+  .markdown-body input[type="checkbox"]{accent-color:#0ea5e9;margin-right:.5em;transform:translateY(1px)}
+  .markdown-body kbd{background:#1a1f27;border:1px solid #343b46;border-bottom-width:2px;border-radius:4px;padding:.1em .4em;font-size:.8em}
+
+  /* ---------- Raw source ---------- */
+  .raw-card{overflow:hidden;background:#0a0d11}
+  .raw-head{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid var(--border);background:#10141a;flex-wrap:wrap}
+  .raw-head .meta{font-family:var(--mono);font-size:9.5px;color:var(--dim);display:flex;gap:12px}
+  .raw-head .grow{flex:1}
+  .raw-scroll{display:flex;max-height:calc(100vh - 158px);overflow:auto;align-items:flex-start}
+  .raw-gutter{
+    position:sticky;left:0;z-index:2;flex:0 0 auto;padding:14px 10px 24px 14px;text-align:right;
+    color:#3f4650;background:#090c10;border-right:1px solid #1b2028;
+    font-family:var(--mono);font-size:12px;line-height:1.65;white-space:pre;user-select:none;
+  }
+  .raw-code{
+    margin:0;padding:14px 22px 24px 18px;font-family:var(--mono);font-size:12px;line-height:1.65;
+    color:#d4d4d8;white-space:pre;flex:1;min-width:0;tab-size:2;
+  }
+  .raw-code code{font-family:inherit}
+
+  /* ---------- Responsive ---------- */
+  @media (max-width:1220px){
+    .js-layout{grid-template-columns:1fr}
+    .fn-inspector{position:static;min-height:0}
+  }
+  @media (max-width:980px){
+    .rule-body{grid-template-columns:1fr}
+    .decl-list{border-right:0;border-bottom:1px solid var(--border-soft)}
+    .preview-pane{min-height:110px}
+    .md-card{padding:24px 22px}
+  }
+  @media (max-width:820px){
+    #app{grid-template-columns:1fr}
+    aside{position:fixed;top:0;left:0;bottom:0;width:290px;transform:translateX(-102%);transition:transform .2s ease;box-shadow:30px 0 60px #000a}
+    aside.open{transform:none}
+    .menu-btn{display:inline-flex}
+    .mobile-backdrop{display:block;position:fixed;inset:0;background:#000a;z-index:29;opacity:0;pointer-events:none;transition:opacity .2s}
+    .mobile-backdrop.show{opacity:1;pointer-events:auto}
+    .topbar{padding:0 12px;gap:8px}
+    #content{padding:14px}
+    .seg-btn{padding:6px 9px;font-size:10.5px}
+    .top-actions .segmented{max-width:100%}
+  }
+  @media (max-width:560px){
+    .path{display:none}
+    .md-card{padding:18px 15px}
+    .markdown-body{font-size:14px}
+    .sql-tables{grid-template-columns:1fr}
+    .var-grid{grid-template-columns:1fr}
+    .page-head h2{font-size:16px}
+    .seg-btn{padding:6px 8px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="logo">FL</div>
+      <div>
+        <h1>Folder Lens</h1>
+        <p>local file visualizer</p>
+      </div>
+    </div>
+    <div class="sidebar-body">
+      <button type="button" class="open-btn" data-action="open-folder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/></svg>
+        Open Folder
+      </button>
+      <div class="folder-current" id="folder-current">
+        <span class="dot"></span><span class="nm" id="folder-name">folder</span>
+      </div>
+      <div class="search-wrap">
+        <span class="search-ico">⌕</span>
+        <input id="search-input" type="search" placeholder="Filter files…" autocomplete="off" spellcheck="false" />
+      </div>
+      <div id="tree">
+        <div class="tree-empty">No folder open yet.<br />Supported: .css · .js · .sql · .json · .md</div>
+      </div>
+    </div>
+    <div class="sidebar-foot">
+      <span id="stat-files">0 files</span>
+      <span id="stat-size">0 B</span>
+    </div>
+  </aside>
+
+  <div class="mobile-backdrop" id="mobile-backdrop"></div>
+
+  <main>
+    <header class="topbar">
+      <button type="button" class="menu-btn" id="menu-btn" aria-label="Toggle sidebar">☰</button>
+      <div class="path" id="path">
+        <span class="crumb-root">No file selected</span>
+      </div>
+      <div class="top-actions">
+        <div class="segmented" role="tablist" aria-label="View mode">
+          <button type="button" class="seg-btn active" data-view="visual" role="tab" disabled>Visual Preview</button>
+          <button type="button" class="seg-btn" data-view="source" role="tab" disabled>Raw Source Code</button>
+        </div>
+      </div>
+    </header>
+    <section id="viewport">
+      <div id="content"></div>
+    </section>
+  </main>
+</div>
+
+<input type="file" id="fallback-input" webkitdirectory directory multiple hidden />
+<div class="drop-hint" aria-hidden="true"><b>Drop a folder</b><span>CSS · JS · SQL · JSON · Markdown</span></div>
+<div class="overlay" id="overlay" role="status" aria-live="polite">
+  <div class="loader-box">
+    <div class="spinner"></div>
+    <div>
+      <div class="loader-title" id="loader-title">Parsing &amp; Building Preview...</div>
+      <div class="loader-sub" id="loader-sub">Reading local files</div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     Constants, state, utilities
+     ========================================================= */
+  const SUPPORTED = ['css', 'js', 'sql', 'json', 'md'];
+  const SUPPORTED_SET = new Set(SUPPORTED);
+  const IGNORED_DIRS = new Set(['node_modules', '.git', 'vendor']);
+  const EXT_META = {
+    css: { label: 'CSS', name: 'Stylesheet' },
+    js: { label: 'JS', name: 'JavaScript' },
+    sql: { label: 'SQL', name: 'SQL Script' },
+    json: { label: 'JSON', name: 'JSON Data' },
+    md: { label: 'MD', name: 'Markdown' }
+  };
+  const CDN = {
+    acorn: 'https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.min.js',
+    acornWalk: 'https://cdn.jsdelivr.net/npm/acorn-walk@8.3.2/dist/walk.js',
+    mermaid: 'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js',
+    marked: 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
+    hljs: 'https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/highlight.min.js'
+  };
+  const CSS_SAFE_PROPS = new Set([
+    'background', 'background-color', 'background-image',
+    'color', 'border', 'border-color', 'border-width', 'border-style',
+    'border-top', 'border-right', 'border-bottom', 'border-left',
+    'border-radius', 'box-shadow', 'font-size', 'font-weight', 'font-family',
+    'font-style', 'padding', 'padding-top', 'padding-right', 'padding-bottom',
+    'padding-left', 'letter-spacing', 'line-height', 'text-transform',
+    'text-decoration', 'text-align', 'text-shadow', 'opacity', 'outline',
+    'transition', 'transform'
+  ]);
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+
+  const els = {
+    tree: $('#tree'),
+    search: $('#search-input'),
+    folderCurrent: $('#folder-current'),
+    folderName: $('#folder-name'),
+    statFiles: $('#stat-files'),
+    statSize: $('#stat-size'),
+    path: $('#path'),
+    content: $('#content'),
+    viewport: $('#viewport'),
+    overlay: $('#overlay'),
+    loaderTitle: $('#loader-title'),
+    loaderSub: $('#loader-sub'),
+    toast: $('#toast'),
+    fallbackInput: $('#fallback-input'),
+    sidebar: $('#sidebar'),
+    backdrop: $('#mobile-backdrop'),
+    menuBtn: $('#menu-btn'),
+    segBtns: $$('.seg-btn'),
+    dropHint: $('.drop-hint')
+  };
+
+  const state = {
+    rootName: '',
+    files: [],
+    fileIndex: new Map(),
+    tree: null,
+    expanded: new Set(),
+    active: null,
+    activeText: '',
+    view: 'visual',
+    search: '',
+    loadSeq: 0,
+    lastSize: 0
+  };
+
+  const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+  }
+  const escAttr = esc;
+
+  function extOf(name) {
+    const i = String(name).lastIndexOf('.');
+    return i < 0 ? '' : String(name).slice(i + 1).toLowerCase();
+  }
+
+  function fmtBytes(n) {
+    if (n == null) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function fmtNumber(n) {
+    try { return Number(n).toLocaleString('en-US'); } catch (e) { return String(n); }
+  }
+
+  function delay(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+  function baseName(path) {
+    const parts = String(path).split('/');
+    return parts[parts.length - 1] || path;
+  }
+
+  function toast(message, isError) {
+    els.toast.textContent = message;
+    els.toast.className = 'toast show' + (isError ? ' err' : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { els.toast.className = 'toast'; }, 1900);
+  }
+
+  async function copyText(text) {
+    const value = String(text == null ? '' : text);
+    try {
+      if (navigator.clipboard && window.isSecureContext !== false) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        throw new Error('no clipboard');
+      }
+    } catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) { /* no-op */ }
+      ta.remove();
+    }
+    toast('Copied to clipboard');
+  }
+
+  function showLoading(title, sub) {
+    els.loaderTitle.textContent = title || 'Parsing & Building Preview...';
+    els.loaderSub.textContent = sub || 'Reading local files';
+    els.overlay.classList.add('show');
+  }
+  function hideLoading() {
+    els.overlay.classList.remove('show');
+  }
+
+  function setViewButtons() {
+    els.segBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === state.view);
+      btn.disabled = !state.active;
+    });
+  }
+
+  /* =========================================================
+     Lazy CDN loading
+     ========================================================= */
+  const libPromises = {};
+  function loadScriptOnce(key, url) {
+    if (libPromises[key]) return libPromises[key];
+    libPromises[key] = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = url;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Failed to load library from ' + url));
+      document.head.appendChild(script);
+    });
+    return libPromises[key];
+  }
+
+  async function ensureAcorn() {
+    if (window.acorn && window.acorn.parse && window.acorn.walk) return window.acorn;
+    await loadScriptOnce('acorn', CDN.acorn);
+    await loadScriptOnce('acornWalk', CDN.acornWalk);
+    if (!window.acorn || typeof window.acorn.parse !== 'function') {
+      throw new Error('Acorn failed to initialize.');
+    }
+    if (!window.acorn.walk) {
+      throw new Error('acorn-walk failed to initialize.');
+    }
+    return window.acorn;
+  }
+
+  async function ensureMermaid() {
+    if (!window.mermaid) {
+      await loadScriptOnce('mermaid', CDN.mermaid);
+    }
+    if (!window.mermaid) throw new Error('Mermaid failed to initialize.');
+    if (!window.mermaid.__folderLensInit) {
+      window.mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'loose',
+        theme: 'base',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        themeVariables: {
+          darkMode: true,
+          background: '#080b0e',
+          primaryColor: '#151b24',
+          primaryTextColor: '#e4e4e7',
+          primaryBorderColor: '#3b4a5e',
+          secondaryColor: '#1e293b',
+          tertiaryColor: '#111827',
+          lineColor: '#64748b',
+          edgeLabelBackground: '#0f1216',
+          fontSize: '12px'
+        },
+        flowchart: {
+          curve: 'basis',
+          htmlLabels: true,
+          nodeSpacing: 42,
+          rankSpacing: 58,
+          useMaxWidth: false
+        }
+      });
+      window.mermaid.__folderLensInit = true;
+    }
+    return window.mermaid;
+  }
+
+  async function ensureMarked() {
+    if (!window.marked) {
+      await loadScriptOnce('marked', CDN.marked);
+    }
+    if (!window.marked || typeof window.marked.parse !== 'function') {
+      throw new Error('Marked.js failed to initialize.');
+    }
+    return window.marked;
+  }
+
+  async function ensureHljs() {
+    if (!window.hljs) {
+      await loadScriptOnce('hljs', CDN.hljs);
+    }
+    return window.hljs || null;
+  }
+
+  /* =========================================================
+     Color helpers (CSS / SQL / JSON reuse)
+     ========================================================= */
+  const colorCanvas = document.createElement('canvas').getContext('2d');
+  const COLOR_SENTINEL = '#010203';
+
+  function canonicalColor(value) {
+    if (typeof value !== 'string') return null;
+    const raw = value.trim();
+    if (!raw || raw.length > 160) return null;
+    if (/[;{}]/.test(raw)) return null;
+    if (/url\s*\(|var\s*\(|calc\s*\(|gradient\s*\(|expression\s*\(|javascript:/i.test(raw)) return null;
+    if (!/^[#a-zA-Z0-9(),.%\s\-\\/]+$/.test(raw)) return null;
+    try {
+      const normalized = raw.replace(/\s*!important\s*$/i, '').trim();
+      colorCanvas.fillStyle = COLOR_SENTINEL;
+      colorCanvas.fillStyle = normalized;
+      const out = colorCanvas.fillStyle;
+      return out && out !== COLOR_SENTINEL ? out : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* =========================================================
+     Folder scanning, tree, sidebar
+     ========================================================= */
+  async function scanDirectoryHandle(dirHandle) {
+    const files = [];
+    const seen = new Set();
+    async function walk(handle, base, depth) {
+      if (depth > 24) return;
+      const entries = [];
+      try {
+        for await (const entry of handle.values()) entries.push(entry);
+      } catch (e) {
+        return;
+      }
+      entries.sort((a, b) => {
+        if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      });
+      for (const entry of entries) {
+        if (entry.kind === 'file') {
+          const ext = extOf(entry.name);
+          if (!SUPPORTED_SET.has(ext)) continue;
+          const path = base + entry.name;
+          if (seen.has(path)) continue;
+          seen.add(path);
+          files.push({
+            name: entry.name,
+            path: path,
+            ext: ext,
+            getFile: () => entry.getFile()
+          });
+        } else if (entry.kind === 'directory') {
+          if (IGNORED_DIRS.has(entry.name.toLowerCase())) continue;
+          await walk(entry, base + entry.name + '/', depth + 1);
+        }
+      }
+    }
+    await walk(dirHandle, '', 0);
+    return files;
+  }
+
+  function buildTree(files) {
+    const root = { type: 'dir', name: '', path: '', children: new Map(), files: [], count: 0 };
+    files.forEach((file) => {
+      const parts = file.path.split('/').filter(Boolean);
+      let node = root;
+      let current = '';
+      for (let i = 0; i < parts.length - 1; i += 1) {
+        current = current ? current + '/' + parts[i] : parts[i];
+        let child = node.children.get(parts[i]);
+        if (!child) {
+          child = { type: 'dir', name: parts[i], path: current, children: new Map(), files: [], count: 0 };
+          node.children.set(parts[i], child);
+        }
+        node = child;
+      }
+      node.files.push(file);
+    });
+    function count(node) {
+      let n = node.files.length;
+      node.children.forEach((child) => { n += count(child); });
+      node.count = n;
+      return n;
+    }
+    count(root);
+    return root;
+  }
+
+  function statTree(node) {
+    let n = node.files.length;
+    node.children.forEach((child) => { n += statTree(child); });
+    node.count = n;
+    return n;
+  }
+
+  function fileRowHtml(file, depth, showPath) {
+    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase() };
+    const active = state.active && state.active.path === file.path ? ' active' : '';
+    const dir = showPath ? file.path.slice(0, Math.max(0, file.path.length - file.name.length)) : '';
+    return '<button type="button" class="tree-file' + active + '" data-file="' + escAttr(file.path) + '" title="' + escAttr(file.path) + '" style="--depth:' + depth + '">' +
+      '<span class="ext-badge ' + file.ext + '">' + esc(meta.label) + '</span>' +
+      '<span class="tname">' + esc(file.name) + '</span>' +
+      (showPath && dir ? '<span class="tpath">' + esc(dir) + '</span>' : '') +
+      '</button>';
+  }
+
+  function dirHtml(node, depth, out) {
+    const dirs = Array.from(node.children.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    const files = node.files.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    dirs.forEach((dir) => {
+      const open = state.expanded.has(dir.path);
+      out.push('<div class="tree-dir" data-dir="' + escAttr(dir.path) + '" style="--depth:' + depth + '" role="button" tabindex="0">' +
+        '<span class="chev' + (open ? ' open' : '') + '"></span>' +
+        '<span class="tname">' + esc(dir.name) + '</span>' +
+        '<span class="tcount">' + (dir.count || 0) + '</span>' +
+        '</div>');
+      if (open) dirHtml(dir, depth + 1, out);
+    });
+    files.forEach((file) => out.push(fileRowHtml(file, depth, false)));
+  }
+
+  function renderTree() {
+    if (!state.files.length) {
+      els.tree.innerHTML = '<div class="tree-empty">No folder open yet.<br />Supported: .css · .js · .sql · .json · .md</div>';
+      return;
+    }
+    const q = state.search.trim().toLowerCase();
+    const scrollTop = els.tree.scrollTop;
+    if (q) {
+      const matches = state.files.filter((file) => file.path.toLowerCase().indexOf(q) !== -1);
+      els.tree.innerHTML = matches.length
+        ? matches.map((file) => fileRowHtml(file, 0, true)).join('')
+        : '<div class="tree-empty">No files match “' + esc(state.search) + '”.</div>';
+    } else {
+      const out = [];
+      if (state.tree) dirHtml(state.tree, 0, out);
+      els.tree.innerHTML = out.join('');
+    }
+    els.tree.scrollTop = scrollTop;
+  }
+
+  function updateSidebar() {
+    els.folderCurrent.classList.toggle('show', !!state.rootName);
+    els.folderName.textContent = state.rootName || 'folder';
+    els.statFiles.textContent = state.files.length + (state.files.length === 1 ? ' file' : ' files');
+    els.statSize.textContent = fmtBytes(state.lastSize || 0);
+  }
+
+  function updateTopbar() {
+    if (!state.active) {
+      els.path.innerHTML = '<span class="crumb-root">No file selected</span>';
+    } else {
+      const parts = state.active.path.split('/');
+      const name = parts.pop();
+      const dir = parts.join('/');
+      els.path.innerHTML =
+        (state.rootName ? '<span class="crumb-root">' + esc(state.rootName) + '</span><span class="sep">/</span>' : '') +
+        (dir ? '<span class="crumb-root">' + esc(dir) + '</span><span class="sep">/</span>' : '') +
+        '<span class="crumb-file">' + esc(name) + '</span>';
+    }
+    setViewButtons();
+  }
+
+  function expandDefaultDirs() {
+    state.expanded = new Set();
+    if (!state.tree) return;
+    Array.from(state.tree.children.values()).forEach((dir) => state.expanded.add(dir.path));
+  }
+
+  function applyLoadedFiles(files, rootName, totalSize) {
+    files.sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }));
+    state.rootName = rootName || '';
+    state.files = files;
+    state.fileIndex = new Map(files.map((file) => [file.path, file]));
+    state.tree = buildTree(files);
+    statTree(state.tree);
+    state.lastSize = totalSize || 0;
+    state.search = '';
+    els.search.value = '';
+    state.active = null;
+    state.activeText = '';
+    expandDefaultDirs();
+    updateSidebar();
+    updateTopbar();
+    renderTree();
+    if (state.view !== 'visual') state.view = 'visual';
+    setViewButtons();
+  }
+
+  async function loadDirectoryHandle(dirHandle) {
+    showLoading('Scanning folder...', 'Ignoring node_modules · .git · vendor');
+    try {
+      const files = await scanDirectoryHandle(dirHandle);
+      applyLoadedFiles(files, dirHandle.name, 0);
+      if (!files.length) {
+        renderEmpty();
+        els.content.innerHTML = emptyHtml(
+          'No supported files found',
+          'This folder does not contain any .css, .js, .sql, .json or .md files. Try another folder — nested folders are scanned, while node_modules, .git and vendor are skipped.'
+        );
+        hideLoading();
+        return;
+      }
+      await openFile(files[0], true);
+    } catch (err) {
+      hideLoading();
+      toast('Could not read folder: ' + (err && err.message ? err.message : err), true);
+    }
+  }
+
+  async function openFolderPicker() {
+    if (typeof window.showDirectoryPicker !== 'function') {
+      els.fallbackInput.click();
+      toast('Folder picker unavailable — using the folder upload fallback');
+      return;
+    }
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+      await loadDirectoryHandle(dirHandle);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      toast('Could not open folder: ' + (err && err.message ? err.message : err), true);
+    }
+  }
+
+  function filesFromFileList(list) {
+    const all = Array.prototype.slice.call(list);
+    if (!all.length) return { files: [], rootName: '', totalSize: 0 };
+    const firstRel = all[0].webkitRelativePath || '';
+    const rootName = firstRel.indexOf('/') > -1 ? firstRel.split('/')[0] : '';
+    const files = [];
+    const seen = new Set();
+    let totalSize = 0;
+    all.forEach((file) => {
+      const ext = extOf(file.name);
+      if (!SUPPORTED_SET.has(ext)) return;
+      const rel = file.webkitRelativePath || file.name;
+      let path = rel;
+      if (rootName && rel.indexOf(rootName + '/') === 0) path = rel.slice(rootName.length + 1);
+      const segments = path.split('/');
+      if (segments.slice(0, -1).some((seg) => IGNORED_DIRS.has(seg.toLowerCase()))) return;
+      if (seen.has(path)) return;
+      seen.add(path);
+      totalSize += file.size || 0;
+      files.push({
+        name: file.name,
+        path: path,
+        ext: ext,
+        getFile: () => Promise.resolve(file)
+      });
+    });
+    return { files: files, rootName: rootName, totalSize: totalSize };
+  }
+
+  function loadFallbackFiles(list) {
+    const parsed = filesFromFileList(list);
+    els.fallbackInput.value = '';
+    applyLoadedFiles(parsed.files, parsed.rootName, parsed.totalSize);
+    if (!parsed.files.length) {
+      renderEmpty();
+      els.content.innerHTML = emptyHtml(
+        'No supported files in that selection',
+        'Pick a folder containing .css, .js, .sql, .json or .md files.'
+      );
+      return;
+    }
+    openFile(parsed.files[0], true);
+  }
+
+  /* =========================================================
+     File loading / view switching / raw source
+     ========================================================= */
+  async function openFile(file, fromFolderOpen) {
+    if (!file) return;
+    state.active = file;
+    renderTree();
+    updateTopbar();
+    state.loadSeq += 1;
+    const seq = state.loadSeq;
+    showLoading('Parsing & Building Preview...', file.name);
+    const started = Date.now();
+    let text = '';
+    let readError = null;
+    try {
+      const handle = await file.getFile();
+      text = await handle.text();
+    } catch (err) {
+      readError = err;
+    }
+    if (seq !== state.loadSeq) return;
+    if (readError) {
+      state.activeText = '';
+      els.content.innerHTML = errorPanel(
+        'Could not read “' + file.name + '”',
+        readError && readError.message ? readError.message : String(readError)
+      );
+      hideLoading();
+      return;
+    }
+    state.activeText = text;
+    state.lastSize = text.length;
+    updateSidebar();
+    els.viewport.scrollTop = 0;
+    try {
+      await renderActive(seq);
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      els.content.innerHTML = errorPanel('Preview failed', err && err.message ? err.message : String(err));
+    }
+    if (seq !== state.loadSeq) return;
+    const elapsed = Date.now() - started;
+    if (!fromFolderOpen && elapsed < 420) await delay(420 - elapsed);
+    else if (fromFolderOpen && elapsed < 250) await delay(250 - elapsed);
+    if (seq === state.loadSeq) hideLoading();
+  }
+
+  async function renderActive(seq) {
+    if (!state.active) {
+      els.content.innerHTML = '';
+      return;
+    }
+    const file = state.active;
+    const text = state.activeText;
+    els.content.innerHTML = '';
+    if (state.view === 'source') {
+      els.content.innerHTML = rawSourceHtml(file, text);
+      return;
+    }
+    if (file.ext === 'css') {
+      els.content.innerHTML = renderCss(text, file);
+    } else if (file.ext === 'js') {
+      await renderJs(text, file, seq);
+    } else if (file.ext === 'sql') {
+      els.content.innerHTML = renderSql(text, file);
+    } else if (file.ext === 'json') {
+      els.content.innerHTML = renderJson(text, file);
+    } else if (file.ext === 'md') {
+      await renderMarkdown(text, file, seq);
+    } else {
+      els.content.innerHTML = rawSourceHtml(file, text);
+    }
+  }
+
+  function rawSourceHtml(file, text) {
+    const lines = String(text).split('\n');
+    const gutter = [];
+    for (let i = 1; i <= lines.length; i += 1) gutter.push(i);
+    return '' +
+      '<div class="raw-card card">' +
+        '<div class="raw-head">' +
+          '<span class="ext-badge ' + file.ext + '">' + esc((EXT_META[file.ext] || { label: file.ext }).label) + '</span>' +
+          '<span class="mono" style="font-size:11.5px">' + esc(file.path) + '</span>' +
+          '<span class="grow"></span>' +
+          '<span class="meta"><span>' + fmtNumber(lines.length) + ' lines</span><span>' + fmtBytes(text.length) + '</span></span>' +
+          '<button type="button" class="btn" data-action="copy-source">Copy source</button>' +
+        '</div>' +
+        '<div class="raw-scroll">' +
+          '<div class="raw-gutter">' + esc(gutter.join('\n')) + '</div>' +
+          '<pre class="raw-code"><code>' + esc(text) + '</code></pre>' +
+        '</div>' +
+      '</div>';
+  }
+
+  /* =========================================================
+     CSS visualizer
+     ========================================================= */
+  function stripCssComments(css) {
+    let out = '';
+    let i = 0;
+    let quote = null;
+    while (i < css.length) {
+      const ch = css[i];
+      const next = css[i + 1];
+      if (quote) {
+        out += ch;
+        if (ch === '\\') { out += next || ''; i += 2; continue; }
+        if (ch === quote) quote = null;
+        i += 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; out += ch; i += 1; continue; }
+      if (ch === '/' && next === '*') {
+        const end = css.indexOf('*/', i + 2);
+        i = end === -1 ? css.length : end + 2;
+        out += ' ';
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  }
+
+  function findClosingBrace(text, openIndex) {
+    let depth = 0;
+    let quote = null;
+    for (let i = openIndex; i < text.length; i += 1) {
+      const ch = text[i];
+      if (quote) {
+        if (ch === '\\') { i += 1; continue; }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === '{') depth += 1;
+      else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  function splitTopLevel(input, delimiter) {
+    const delim = delimiter == null ? ',' : delimiter;
+    const out = [];
+    let buf = '';
+    let depth = 0;
+    let quote = null;
+    for (let i = 0; i < input.length; i += 1) {
+      const ch = input[i];
+      if (quote) {
+        buf += ch;
+        if (ch === '\\') { buf += input[i + 1] || ''; i += 1; continue; }
+        if (ch === quote) {
+          if (input[i + 1] === quote) { buf += input[i + 1]; i += 1; }
+          else quote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; buf += ch; continue; }
+      if (ch === '(' || ch === '[' || ch === '{') { depth += 1; buf += ch; continue; }
+      if (ch === ')' || ch === ']' || ch === '}') { depth = Math.max(0, depth - 1); buf += ch; continue; }
+      if (ch === delim && depth === 0) { out.push(buf); buf = ''; continue; }
+      buf += ch;
+    }
+    if (buf.trim()) out.push(buf);
+    return out.map((item) => item.trim()).filter(Boolean);
+  }
+
+  function parseDeclarations(body) {
+    const out = [];
+    splitTopLevel(body, ';').forEach((chunk) => {
+      const idx = chunk.indexOf(':');
+      if (idx <= 0) return;
+      let prop = chunk.slice(0, idx).trim();
+      const value = chunk.slice(idx + 1).trim();
+      if (!prop || !value) return;
+      if (prop.slice(0, 2) !== '--') prop = prop.toLowerCase();
+      out.push({ prop: prop, value: value });
+    });
+    return out;
+  }
+
+  function parseCssRules(text) {
+    const items = [];
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /\s/.test(text[i])) i += 1;
+      if (i >= text.length) break;
+      const start = i;
+      let quote = null;
+      let paren = 0;
+      let brace = -1;
+      let semi = -1;
+      for (; i < text.length; i += 1) {
+        const ch = text[i];
+        if (quote) {
+          if (ch === '\\') { i += 1; continue; }
+          if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'") { quote = ch; continue; }
+        if (ch === '(') paren += 1;
+        else if (ch === ')') paren = Math.max(0, paren - 1);
+        else if (paren === 0 && ch === '{') { brace = i; break; }
+        else if (paren === 0 && ch === ';') { semi = i; break; }
+      }
+      if (brace === -1) {
+        i = semi >= 0 ? semi + 1 : i + 1;
+        continue;
+      }
+      const prelude = text.slice(start, brace).trim();
+      const close = findClosingBrace(text, brace);
+      if (close === -1) break;
+      const body = text.slice(brace + 1, close);
+      if (prelude && prelude[0] === '@') {
+        const atName = prelude.split(/\s+/)[0].toLowerCase();
+        if (/^@(media|supports|container|layer|document|scope|starting-style)$/.test(atName)) {
+          items.push({ kind: 'group', label: prelude, rules: parseCssRules(body) });
+        } else if (/^@(-[a-z]+-)?keyframes$/.test(atName)) {
+          items.push({ kind: 'keyframes', label: prelude, body: body.trim() });
+        } else {
+          items.push({ kind: 'atrule', label: prelude, decls: parseDeclarations(body) });
+        }
+      } else if (prelude) {
+        items.push({ kind: 'rule', selector: prelude, decls: parseDeclarations(body) });
+      }
+      i = close + 1;
+    }
+    return items;
+  }
+
+  function collectCssVariables(items, map) {
+    items.forEach((item) => {
+      if (item.kind === 'group') {
+        collectCssVariables(item.rules, map);
+      } else if (item.kind === 'rule' && /:root\b/i.test(item.selector)) {
+        item.decls.forEach((decl) => {
+          if (decl.prop.slice(0, 2) === '--') map.set(decl.prop, decl.value);
+        });
+      }
+    });
+  }
+
+  function countCssItems(items) {
+    let rules = 0;
+    let groups = 0;
+    items.forEach((item) => {
+      if (item.kind === 'rule') rules += 1;
+      else if (item.kind === 'group') {
+        groups += 1;
+        const nested = countCssItems(item.rules);
+        rules += nested.rules;
+        groups += nested.groups;
+      }
+    });
+    return { rules: rules, groups: groups };
+  }
+
+  function formatSelector(selector) {
+    const re = /([.#][\w-]+)|(:{1,2}[\w-]+(?:\([^)]*\))?)|(\[[^\]]*\])|([>+~])|([\w-]+)/g;
+    let out = '';
+    let last = 0;
+    let match;
+    while ((match = re.exec(selector)) !== null) {
+      out += esc(selector.slice(last, match.index));
+      let cls = 'sel-tag';
+      if (match[1]) cls = match[1][0] === '.' ? 'sel-class' : 'sel-id';
+      else if (match[2]) cls = 'sel-pseudo';
+      else if (match[3]) cls = 'sel-attr';
+      else if (match[4]) cls = 'sel-comb';
+      out += '<span class="' + cls + '">' + esc(match[0]) + '</span>';
+      last = match.index + match[0].length;
+    }
+    out += esc(selector.slice(last));
+    return out;
+  }
+
+  function valueWithSwatches(value) {
+    const re = /(#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|\b[a-zA-Z]{3,20}\b)/g;
+    let out = '';
+    let last = 0;
+    let match;
+    while ((match = re.exec(value)) !== null) {
+      out += esc(value.slice(last, match.index));
+      const color = canonicalColor(match[0]);
+      if (color) {
+        out += '<span class="swatch" style="background-color:' + escAttr(color) + '" title="' + escAttr(color) + '"></span>';
+      }
+      out += esc(match[0]);
+      last = match.index + match[0].length;
+    }
+    out += esc(value.slice(last));
+    return out || '&nbsp;';
+  }
+
+  function cssPreviewStyle(decls) {
+    const style = {};
+    let applied = 0;
+    decls.forEach((decl) => {
+      const prop = decl.prop.trim().toLowerCase();
+      const value = decl.value.trim();
+      if (!prop.startsWith('--') && !CSS_SAFE_PROPS.has(prop)) return;
+      if (!value || /url\s*\(|expression\s*\(|javascript:|@import/i.test(value)) return;
+      if (prop.startsWith('--')) return;
+      style[prop] = value;
+      applied += 1;
+    });
+    return { style: style, applied: applied };
+  }
+
+  function cssRuleHtml(rule) {
+    const preview = cssPreviewStyle(rule.decls);
+    const styleAttr = Object.keys(preview.style).map((prop) => prop + ':' + preview.style[prop]).join(';');
+    const decls = rule.decls.map((decl) =>
+      '<div class="decl">' +
+        '<span class="prop">' + esc(decl.prop) + '</span>' +
+        '<span class="colon">:</span>' +
+        '<span class="val" data-copy="' + escAttr(decl.value) + '" title="Click to copy">' + valueWithSwatches(decl.value) + '</span>' +
+      '</div>'
+    ).join('');
+    return '<div class="rule-card">' +
+      '<div class="rule-head">' +
+        '<span class="selector">' + formatSelector(rule.selector) + '</span>' +
+        '<span class="count" style="font-family:var(--mono);font-size:9px;color:#52525b">' + rule.decls.length + ' props</span>' +
+        '<button type="button" class="icon-btn" data-copy="' + escAttr(rule.selector) + '" title="Copy selector" style="width:22px;height:22px;font-size:10px">⧉</button>' +
+      '</div>' +
+      '<div class="rule-body">' +
+        '<div class="decl-list">' + (decls || '<div class="decl muted" style="padding:8px 12px">No declarations</div>') + '</div>' +
+        '<div class="preview-pane">' +
+          '<div class="preview-label">Live style preview</div>' +
+          '<div class="preview-stage"><div class="preview-sample" style="' + escAttr(styleAttr) + '">Sample Text</div></div>' +
+          '<div class="preview-applied">' + (preview.applied ? preview.applied + ' safe props applied' : 'No previewable properties') + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function cssItemHtml(item) {
+    if (item.kind === 'rule') {
+      if (/:root\b/i.test(item.selector)) return '';
+      return cssRuleHtml(item);
+    }
+    if (item.kind === 'group') {
+      const inner = item.rules.map(cssItemHtml).join('');
+      return '<details class="media-group" open>' +
+        '<summary>' + esc(item.label) + '<span class="mcount">' + item.rules.length + ' rules</span></summary>' +
+        '<div class="media-body">' + (inner || '<div class="muted" style="font-size:11px;padding:4px">No rules inside this block.</div>') + '</div>' +
+      '</details>';
+    }
+    if (item.kind === 'keyframes') {
+      return '<div class="rule-card">' +
+        '<div class="rule-head"><span class="selector">' + esc(item.label) + '</span></div>' +
+        '<div class="atrule-body">' + esc(item.body) + '</div>' +
+      '</div>';
+    }
+    if (item.kind === 'atrule') {
+      const decls = item.decls.map((decl) =>
+        '<div class="decl"><span class="prop">' + esc(decl.prop) + '</span><span class="colon">:</span><span class="val">' + valueWithSwatches(decl.value) + '</span></div>'
+      ).join('');
+      return '<div class="rule-card">' +
+        '<div class="rule-head"><span class="selector">' + esc(item.label) + '</span></div>' +
+        '<div class="decl-list" style="border:0">' + (decls || '<div class="decl muted">—</div>') + '</div>' +
+      '</div>';
+    }
+    return '';
+  }
+
+  function renderCss(text, file) {
+    const css = stripCssComments(text);
+    const items = parseCssRules(css);
+    const stats = countCssItems(items);
+    const vars = new Map();
+    collectCssVariables(items, vars);
+    const colorVars = Array.from(vars.values()).filter((value) => canonicalColor(value)).length;
+
+    const varTiles = Array.from(vars.entries()).map((entry) => {
+      const name = entry[0];
+      const value = entry[1];
+      const color = canonicalColor(value);
+      return '<button type="button" class="var-tile" data-copy="' + escAttr(value) + '" title="Click to copy ' + escAttr(value) + '">' +
+        (color
+          ? '<span class="var-swatch" style="background-color:' + escAttr(color) + '"></span>'
+          : '<span class="var-swatch no-color">—</span>') +
+        '<span class="var-txt">' +
+          '<span class="var-name">' + esc(name) + '</span>' +
+          '<span class="var-value">' + esc(value) + '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+
+    const palette = vars.size
+      ? '<div class="card palette-card">' +
+          '<div class="panel-title">:root variables <span class="count">' + vars.size + (colorVars ? ' · ' + colorVars + ' colors' : '') + '</span>' +
+            '<span style="margin-left:auto;font-size:9.5px;color:#52525b;font-family:var(--mono)">click to copy</span></div>' +
+          '<div class="var-grid">' + varTiles + '</div>' +
+        '</div>'
+      : '';
+
+    const rules = items.map(cssItemHtml).filter(Boolean);
+    const body = rules.length
+      ? '<div class="rules-stack">' + rules.join('') + '</div>'
+      : '<div class="card" style="padding:28px;text-align:center;color:var(--dim);font-family:var(--mono);font-size:12px">No CSS rule blocks could be parsed.</div>';
+
+    return '<div class="page-head">' +
+        '<div>' +
+          '<h2><span class="ext-badge css">CSS</span> ' + esc(file.name) + '</h2>' +
+          '<p class="sub">' + esc(file.path) + '</p>' +
+        '</div>' +
+        '<div class="head-chips">' +
+          '<span class="chip"><b>' + stats.rules + '</b> rules</span>' +
+          '<span class="chip"><b>' + stats.groups + '</b> @groups</span>' +
+          '<span class="chip"><b>' + vars.size + '</b> variables</span>' +
+          '<span class="chip">' + fmtBytes(text.length) + '</span>' +
+        '</div>' +
+      '</div>' +
+      palette +
+      (rules.length ? '<div class="panel-title">Parsed rule blocks <span class="count">' + stats.rules + '</span></div>' : '') +
+      body;
+  }
+
+  /* =========================================================
+     JavaScript call-graph visualizer
+     ========================================================= */
+  function isFunctionNode(node) {
+    return node.type === 'FunctionDeclaration' ||
+      node.type === 'FunctionExpression' ||
+      node.type === 'ArrowFunctionExpression';
+  }
+
+  function collectJsFunctions(ast, source) {
+    const acorn = window.acorn;
+    const functions = [];
+    const nameIndex = new Map();
+    let idCounter = 0;
+
+    function add(name, node, kind, className, loc) {
+      const key = name || '(anonymous)';
+      const display = className ? className + '.' + key : key;
+      const entry = {
+        id: idCounter++,
+        name: key,
+        display: display,
+        kind: kind,
+        className: className || null,
+        start: loc ? loc.start.line : 0,
+        end: loc ? loc.end.line : 0,
+        params: (node.params || []).map((param) => {
+          try {
+            const snippet = source.slice(param.start, param.end);
+            return snippet.length > 28 ? snippet.slice(0, 28) + '…' : snippet;
+          } catch (e) { return 'param'; }
+        }),
+        node: node,
+        calls: [],
+        callers: []
+      };
+      functions.push(entry);
+      const aliases = [key.toLowerCase(), display.toLowerCase()];
+      if (className) aliases.push((className + '.' + key).toLowerCase());
+      aliases.forEach((alias) => {
+        if (!nameIndex.has(alias)) nameIndex.set(alias, []);
+        const arr = nameIndex.get(alias);
+        if (arr.indexOf(entry.id) === -1) arr.push(entry.id);
+      });
+      return entry;
+    }
+
+    acorn.walk.ancestor(ast, {
+      FunctionDeclaration: function (node, walkState, ancestors) {
+        if (!node.id) return;
+        add(node.id.name, node, 'function', null, node.loc);
+      },
+      VariableDeclarator: function (node) {
+        if (!node.init) return;
+        if (node.init.type !== 'ArrowFunctionExpression' && node.init.type !== 'FunctionExpression') return;
+        const name = node.id && node.id.type === 'Identifier' ? node.id.name : '(anonymous)';
+        add(name, node.init, node.init.type === 'ArrowFunctionExpression' ? 'arrow' : 'function', null, node.loc);
+      },
+      MethodDefinition: function (node, walkState, ancestors) {
+        if (!node.value || !isFunctionNode(node.value)) return;
+        let className = null;
+        for (let i = ancestors.length - 1; i >= 0; i -= 1) {
+          const anc = ancestors[i];
+          if (anc.type === 'ClassDeclaration' || anc.type === 'ClassExpression') {
+            className = anc.id ? anc.id.name : '(anonymous class)';
+            break;
+          }
+        }
+        let key = 'computed';
+        if (node.key && node.key.type === 'Identifier') key = node.key.name;
+        else if (node.key && node.key.type === 'Literal') key = String(node.key.value);
+        add(key, node.value, 'method', className, node.loc);
+      }
+    });
+    return { functions: functions, nameIndex: nameIndex };
+  }
+
+  function walkCalls(node, callback) {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'CallExpression' || node.type === 'NewExpression') callback(node);
+    Object.keys(node).forEach((key) => {
+      if (key === 'loc' || key === 'start' || key === 'end' || key === 'parent') return;
+      const value = node[key];
+      if (!value || typeof value !== 'object') return;
+      if (Array.isArray(value)) {
+        value.forEach((child) => {
+          if (child && typeof child.type === 'string' && !isFunctionNode(child)) walkCalls(child, callback);
+        });
+      } else if (typeof value.type === 'string' && !isFunctionNode(value)) {
+        walkCalls(value, callback);
+      }
+    });
+  }
+
+  function calleeName(node) {
+    if (!node) return null;
+    if (node.type === 'Identifier') return node.name;
+    if (node.type === 'ChainExpression') return calleeName(node.expression);
+    if (node.type === 'MemberExpression') {
+      if (!node.computed && node.property && node.property.type === 'Identifier') return node.property.name;
+      if (node.computed && node.property && node.property.type === 'Literal') return String(node.property.value);
+    }
+    return null;
+  }
+
+  function buildCallGraph(ast, source) {
+    const collected = collectJsFunctions(ast, source);
+    const functions = collected.functions;
+    const nameIndex = collected.nameIndex;
+    const edgeKey = new Set();
+    const edges = [];
+    const byId = new Map(functions.map((fn) => [fn.id, fn]));
+
+    functions.forEach((fn) => {
+      const seen = new Set();
+      walkCalls(fn.node.body, (node) => {
+        const targetName = calleeName(node.callee);
+        if (!targetName) return;
+        const ids = nameIndex.get(String(targetName).toLowerCase());
+        if (!ids) return;
+        ids.forEach((targetId) => {
+          if (targetId === fn.id || seen.has(targetId)) return;
+          seen.add(targetId);
+          const key = fn.id + '->' + targetId;
+          if (edgeKey.has(key)) return;
+          edgeKey.add(key);
+          const edge = {
+            from: fn.id,
+            to: targetId,
+            line: node.loc ? node.loc.start.line : 0
+          };
+          edges.push(edge);
+          fn.calls.push(edge);
+          const target = byId.get(targetId);
+          if (target) target.callers.push({ from: fn.id, line: edge.line });
+        });
+      });
+    });
+    return { functions: functions, edges: edges, byId: byId };
+  }
+
+  function jsFallbackFunctions(text) {
+    const found = [];
+    const seen = new Set();
+    const patterns = [
+      { re: /(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/g, kind: 'function' },
+      { re: /(?:^|\n)\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\(([^)]*)\)|[A-Za-z_$][\w$]*)\s*=>/g, kind: 'arrow' },
+      { re: /(?:^|\n)\s*(?:static\s+)?(?:async\s+)?([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g, kind: 'method' }
+    ];
+    function lineAt(index) {
+      return text.slice(0, index).split('\n').length;
+    }
+    patterns.forEach((pattern) => {
+      let match;
+      while ((match = pattern.re.exec(text)) !== null) {
+        const name = match[1];
+        const line = lineAt(match.index);
+        const key = name + ':' + line;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push({
+          name: name,
+          line: line,
+          params: (match[2] || '').split(',').map((p) => p.trim()).filter(Boolean).slice(0, 4),
+          kind: pattern.kind
+        });
+      }
+    });
+    return found;
+  }
+
+  function jsFallbackHtml(found, reason) {
+    const cards = found.length
+      ? '<div class="fn-card-list">' + found.map((fn) =>
+          '<div class="call-fn"><span class="ln">line ' + fn.line + '</span>' +
+            '<div class="nm">' + (fn.kind === 'method' ? '· ' : 'ƒ ') + esc(fn.name) + '</div>' +
+            '<div class="calls">' + (fn.params.length ? fn.params.map((p) => '<span>' + esc(p) + '</span>').join('') : '<span>no params</span>') + '</div>' +
+          '</div>'
+        ).join('') + '</div>'
+      : '<div class="call-fallback muted" style="font-size:11.5px">No function-like declarations were detected either.</div>';
+    return '<div class="alert alert-warn">' +
+        '<span class="a-ico">!</span>' +
+        '<div><strong>Could not build a full AST call graph</strong><p>' + esc(reason || 'The file may use experimental syntax.') + ' Showing a fallback function list instead of a diagram.</p></div>' +
+      '</div>' +
+      '<div class="card" style="overflow:hidden">' +
+        '<div class="graph-head"><h3>Function list <span class="sub">regex fallback · no call edges</span></h3></div>' +
+        cards +
+      '</div>';
+  }
+
+  async function renderJs(text, file, seq) {
+    const head = '<div class="page-head">' +
+      '<div><h2><span class="ext-badge js">JS</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="head-chips"><span class="chip">' + fmtNumber(text.split('\n').length) + ' lines</span><span class="chip">' + fmtBytes(text.length) + '</span></div>' +
+    '</div>';
+
+    let acorn;
+    try {
+      acorn = await ensureAcorn();
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), err.message);
+      return;
+    }
+    if (seq !== state.loadSeq) return;
+
+    let ast;
+    let parseError = null;
+    const options = {
+      ecmaVersion: 'latest',
+      locations: true,
+      allowHashBang: true,
+      allowReturnOutsideFunction: true,
+      allowAwaitOutsideFunction: true
+    };
+    for (const sourceType of ['module', 'script']) {
+      try {
+        ast = acorn.parse(text, Object.assign({}, options, { sourceType: sourceType }));
+        parseError = null;
+        break;
+      } catch (err) {
+        parseError = err;
+      }
+    }
+    if (!ast) {
+      els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), parseError ? parseError.message : 'Unknown parse error.');
+      return;
+    }
+
+    let graph;
+    try {
+      graph = buildCallGraph(ast, text);
+    } catch (err) {
+      els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), err.message);
+      return;
+    }
+    if (seq !== state.loadSeq) return;
+
+    const functions = graph.functions;
+    const classNames = new Set(functions.filter((fn) => fn.className).map((fn) => fn.className));
+    const statsChips = '<div class="head-chips">' +
+      '<span class="chip"><b>' + functions.length + '</b> functions</span>' +
+      '<span class="chip"><b>' + graph.edges.length + '</b> call edges</span>' +
+      (classNames.size ? '<span class="chip"><b>' + classNames.size + '</b> classes</span>' : '') +
+      '<span class="chip">' + fmtNumber(text.split('\n').length) + ' lines</span>' +
+    '</div>';
+
+    if (!functions.length) {
+      els.content.innerHTML = head +
+        '<div class="alert alert-info"><span class="a-ico">i</span><div><strong>No functions found</strong><p>This file parses cleanly, but it has no function declarations, arrow functions assigned to variables, or class methods.</p></div></div>';
+      return;
+    }
+
+    const pageHead = '<div class="page-head">' +
+      '<div><h2><span class="ext-badge js">JS</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      statsChips +
+    '</div>';
+
+    els.content.innerHTML = pageHead +
+      '<div class="js-layout">' +
+        '<div class="graph-card card">' +
+          '<div class="graph-head">' +
+            '<h3>Call graph <span class="sub">' + functions.length + ' nodes · ' + graph.edges.length + ' edges</span></h3>' +
+            '<div class="graph-tools">' +
+              '<button type="button" class="icon-btn" data-gz="in" title="Zoom in">+</button>' +
+              '<button type="button" class="icon-btn" data-gz="out" title="Zoom out">−</button>' +
+              '<button type="button" class="icon-btn fit-btn" data-gz="fit" title="Fit graph">FIT</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="graph-viewport" id="graph-viewport"><div class="graph-stage" id="graph-stage"><div class="graph-loading">Rendering Mermaid diagram…</div></div></div>' +
+          '<div class="graph-hint">drag to pan · scroll to zoom · click a node to inspect it</div>' +
+        '</div>' +
+        '<div class="fn-inspector card" id="fn-inspector">' +
+          '<div class="insp-head"><span class="kind">inspect</span><code>Select a node</code></div>' +
+          '<p class="muted" style="font-size:11.5px;line-height:1.6;margin:0">Click any function box in the graph to see its parameters, line range, outgoing calls and callers.</p>' +
+        '</div>' +
+      '</div>';
+
+    const content = els.content;
+    const stage = content.querySelector('#graph-stage');
+    const viewport = content.querySelector('#graph-viewport');
+    const inspector = content.querySelector('#fn-inspector');
+
+    const nodesById = new Map();
+    let selectedId = null;
+    let transform = { x: 0, y: 0, k: 1 };
+
+    function applyTransform() {
+      stage.style.transform = 'translate(' + transform.x + 'px,' + transform.y + 'px) scale(' + transform.k + ')';
+    }
+    function fitGraph() {
+      const svg = stage.querySelector('svg');
+      if (!svg) return;
+      let width = 0;
+      let height = 0;
+      let minX = 0;
+      let minY = 0;
+      if (svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) {
+        width = svg.viewBox.baseVal.width;
+        height = svg.viewBox.baseVal.height;
+        minX = svg.viewBox.baseVal.x;
+        minY = svg.viewBox.baseVal.y;
+      } else {
+        const box = svg.getBBox();
+        width = box.width;
+        height = box.height;
+        minX = box.x;
+        minY = box.y;
+      }
+      const rect = viewport.getBoundingClientRect();
+      if (!width || !height) return;
+      const pad = 48;
+      const k = Math.max(0.15, Math.min((rect.width - pad) / width, (rect.height - pad) / height, 1.6));
+      transform.k = k;
+      transform.x = (rect.width - width * k) / 2 - minX * k;
+      transform.y = (rect.height - height * k) / 2 - minY * k;
+      applyTransform();
+    }
+    function zoomBy(factor, center) {
+      const rect = viewport.getBoundingClientRect();
+      const cx = center ? center.x : rect.width / 2;
+      const cy = center ? center.y : rect.height / 2;
+      const next = Math.min(4, Math.max(0.12, transform.k * factor));
+      const ratio = next / transform.k;
+      transform.x = cx - (cx - transform.x) * ratio;
+      transform.y = cy - (cy - transform.y) * ratio;
+      transform.k = next;
+      applyTransform();
+    }
+
+    function nodeElsFor(id) {
+      const el = nodesById.get(id);
+      return el ? [el] : [];
+    }
+    function selectFunction(id) {
+      const fn = graph.byId.get(id);
+      if (!fn) return;
+      selectedId = id;
+      nodesById.forEach((el, key) => el.classList.toggle('node-selected', key === id));
+      const outgoing = fn.calls.map((edge) => {
+        const target = graph.byId.get(edge.to);
+        return '<button type="button" data-fn-id="' + edge.to + '" title="line ' + edge.line + '">' + esc(target ? target.display : 'fn' + edge.to) + '</button>';
+      }).join('');
+      const incoming = fn.callers.map((caller) => {
+        const source = graph.byId.get(caller.from);
+        return '<button type="button" data-fn-id="' + caller.from + '" title="line ' + caller.line + '">' + esc(source ? source.display : 'fn' + caller.from) + '</button>';
+      }).join('');
+      const params = fn.params.length
+        ? fn.params.map((param) => '<span class="param-chip">' + esc(param) + '</span>').join('')
+        : '<span class="muted" style="font-size:10.5px">none</span>';
+      inspector.innerHTML =
+        '<div class="insp-head"><span class="kind">' + esc(fn.kind) + '</span><code>' + esc(fn.display) + '</code></div>' +
+        '<div class="insp-meta"><span>line ' + fn.start + (fn.end !== fn.start ? '–' + fn.end : '') + '</span><span>' + fn.calls.length + ' calls</span><span>' + fn.callers.length + ' callers</span></div>' +
+        '<div class="insp-section"><h4>Parameters</h4><div class="chips">' + params + '</div></div>' +
+        '<div class="insp-section"><h4>Calls (' + fn.calls.length + ')</h4><div class="chips">' + (outgoing || '<span class="muted" style="font-size:10.5px">no outgoing calls in this file</span>') + '</div></div>' +
+        '<div class="insp-section"><h4>Called by (' + fn.callers.length + ')</h4><div class="chips">' + (incoming || '<span class="muted" style="font-size:10.5px">not called within this file</span>') + '</div></div>';
+      inspector.querySelectorAll('[data-fn-id]').forEach((btn) => {
+        btn.addEventListener('click', () => selectFunction(Number(btn.dataset.fnId)));
+      });
+      const el = nodesById.get(id);
+      if (el && typeof el.scrollIntoView === 'function') {
+        // keep viewport stable; no auto-pan needed
+      }
+    }
+
+    function attachNodeEvents() {
+      nodesById.clear();
+      stage.querySelectorAll('.node').forEach((nodeEl) => {
+        const match = (nodeEl.id || '').match(/fn(\d+)/);
+        if (!match) return;
+        const id = Number(match[1]);
+        if (!graph.byId.has(id)) return;
+        nodesById.set(id, nodeEl);
+        nodeEl.addEventListener('click', (event) => {
+          event.stopPropagation();
+          selectFunction(id);
+        });
+      });
+    }
+
+    // Pan / zoom
+    let dragging = false;
+    let dragStart = null;
+    viewport.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const rect = viewport.getBoundingClientRect();
+      zoomBy(event.deltaY < 0 ? 1.12 : 0.89, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    }, { passive: false });
+    viewport.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      if (event.target.closest('.node')) return;
+      dragging = true;
+      dragStart = { x: event.clientX, y: event.clientY, tx: transform.x, ty: transform.y };
+      viewport.classList.add('grabbing');
+      try { viewport.setPointerCapture(event.pointerId); } catch (e) { /* no-op */ }
+    });
+    viewport.addEventListener('pointermove', (event) => {
+      if (!dragging || !dragStart) return;
+      transform.x = dragStart.tx + (event.clientX - dragStart.x);
+      transform.y = dragStart.ty + (event.clientY - dragStart.y);
+      applyTransform();
+    });
+    function endDrag() {
+      dragging = false;
+      dragStart = null;
+      viewport.classList.remove('grabbing');
+    }
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+    viewport.addEventListener('pointerleave', () => { if (dragging) endDrag(); });
+
+    content.querySelectorAll('[data-gz]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.gz;
+        if (action === 'in') zoomBy(1.2);
+        else if (action === 'out') zoomBy(0.83);
+        else fitGraph();
+      });
+    });
+
+    let mermaid;
+    try {
+      mermaid = await ensureMermaid();
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      stage.innerHTML = '<div class="call-fallback"><div class="alert alert-warn"><span class="a-ico">!</span><div><strong>Mermaid could not load</strong><p>' + esc(err.message) + ' Falling back to a textual call list.</p></div></div>' +
+        functions.map((fn) => '<div class="call-fn"><span class="ln">line ' + fn.start + '</span><div class="nm">' + esc(fn.display) + '</div><div class="calls">' +
+          (fn.calls.length ? fn.calls.map((edge) => '<span>' + esc(graph.byId.get(edge.to).display) + '</span>').join('') : '<span>no calls</span>') +
+        '</div></div>').join('') + '</div>';
+      return;
+    }
+    if (seq !== state.loadSeq) return;
+
+    let code = 'graph TD\n';
+    functions.forEach((fn) => {
+      const label = fn.display.replace(/"/g, '#quot;') + '<br/>L' + fn.start;
+      code += '  fn' + fn.id + '["' + label + '"]\n';
+    });
+    graph.edges.forEach((edge) => {
+      code += '  fn' + edge.from + ' --> fn' + edge.to + '\n';
+    });
+    code += '\n  classDef fn fill:#151b24,stroke:#3b4a5e,stroke-width:1px,color:#e2e8f0;\n';
+    code += '  class ' + functions.map((fn) => 'fn' + fn.id).join(',') + ' fn;\n';
+
+    try {
+      const renderId = 'folderlens-graph-' + Date.now();
+      const result = await mermaid.render(renderId, code);
+      if (seq !== state.loadSeq) return;
+      const svg = typeof result === 'string' ? result : result.svg;
+      stage.innerHTML = svg;
+      const svgEl = stage.querySelector('svg');
+      if (svgEl) {
+        svgEl.style.maxWidth = 'none';
+        svgEl.removeAttribute('height');
+      }
+      attachNodeEvents();
+      requestAnimationFrame(() => {
+        if (seq === state.loadSeq) fitGraph();
+      });
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      stage.innerHTML = '<div class="call-fallback"><div class="alert alert-warn"><span class="a-ico">!</span><div><strong>Could not draw the diagram</strong><p>' + esc(err && err.message ? err.message : String(err)) + '</p></div></div>' +
+        functions.map((fn) => '<div class="call-fn"><span class="ln">line ' + fn.start + '</span><div class="nm">' + esc(fn.display) + '</div><div class="calls">' +
+          (fn.calls.length ? fn.calls.map((edge) => '<span>' + esc(graph.byId.get(edge.to).display) + '</span>').join('') : '<span>no calls</span>') +
+        '</div></div>').join('') + '</div>';
+    }
+  }
+
+  /* =========================================================
+     SQL visualizer
+     ========================================================= */
+  function splitSqlStatements(sql) {
+    const statements = [];
+    let buf = '';
+    let i = 0;
+    let mode = null; // null | 'line' | 'block' | quote char
+    while (i < sql.length) {
+      const ch = sql[i];
+      const next = sql[i + 1];
+      if (mode === null) {
+        if (ch === '-' && next === '-') { mode = 'line'; i += 2; continue; }
+        if (ch === '#') { mode = 'line'; i += 1; continue; }
+        if (ch === '/' && next === '*') { mode = 'block'; i += 2; continue; }
+        if (ch === "'" || ch === '"' || ch === '`') { mode = ch; buf += ch; i += 1; continue; }
+        if (ch === ';') { statements.push(buf.trim()); buf = ''; i += 1; continue; }
+        buf += ch;
+        i += 1;
+      } else if (mode === 'line') {
+        if (ch === '\n') { mode = null; buf += '\n'; }
+        i += 1;
+      } else if (mode === 'block') {
+        if (ch === '*' && next === '/') { mode = null; i += 2; }
+        else i += 1;
+      } else {
+        if (ch === '\\' && mode !== '`') { buf += ch + (next || ''); i += 2; continue; }
+        if (ch === mode) {
+          if (sql[i + 1] === mode) { buf += ch + ch; i += 2; continue; }
+          mode = null;
+          buf += ch;
+          i += 1;
+          continue;
+        }
+        buf += ch;
+        i += 1;
+      }
+    }
+    if (buf.trim()) statements.push(buf.trim());
+    return statements;
+  }
+
+  function unquoteSqlName(name) {
+    let value = String(name || '').trim();
+    if (!value) return value;
+    if ((value[0] === '`' && value[value.length - 1] === '`') ||
+        (value[0] === '"' && value[value.length - 1] === '"')) {
+      value = value.slice(1, -1);
+    } else if (value[0] === '[' && value[value.length - 1] === ']') {
+      value = value.slice(1, -1);
+    }
+    return value;
+  }
+
+  function bareTableName(name) {
+    const clean = unquoteSqlName(name);
+    const parts = clean.split('.');
+    return unquoteSqlName(parts[parts.length - 1]);
+  }
+
+  function findClosingParen(text, openIndex) {
+    let depth = 0;
+    let quote = null;
+    for (let i = openIndex; i < text.length; i += 1) {
+      const ch = text[i];
+      if (quote) {
+        if (ch === '\\') { i += 1; continue; }
+        if (ch === quote) {
+          if (text[i + 1] === quote) { i += 1; continue; }
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
+  }
+
+  function unescapeSqlString(token) {
+    let inner = token;
+    if ((inner[0] === "'" && inner[inner.length - 1] === "'") ||
+        (inner[0] === '"' && inner[inner.length - 1] === '"')) {
+      inner = inner.slice(1, -1);
+    }
+    return inner
+      .replace(/''/g, "'")
+      .replace(/\\'/g, "'")
+      .replace(/\\"/g, '"')
+      .replace(/\\n/g, '\n')
+      .replace(/\\r/g, '\r')
+      .replace(/\\t/g, '\t')
+      .replace(/\\\\/g, '\\');
+  }
+
+  function parseSqlType(rest) {
+    const match = rest.match(/^([a-zA-Z][a-zA-Z0-9_]*(?:\s+(?:varying|precision|unsigned|zerofill|signed))?(?:\s*\([^)]*\))?(?:\s+(?:unsigned|signed|zerofill))?)/);
+    if (!match) return { type: '—', modifiers: rest };
+    return {
+      type: match[1].replace(/\s+/g, ' '),
+      modifiers: rest.slice(match[0].length).trim()
+    };
+  }
+
+  function parseSqlColumn(part) {
+    const match = part.match(/^([`"\[]?[\w$.-]+[`"\]]?)\s+([\s\S]+)$/);
+    if (!match) return null;
+    const name = unquoteSqlName(match[1]);
+    const rest = match[2].trim();
+    const typeInfo = parseSqlType(rest);
+    const modifiers = typeInfo.modifiers;
+    const refMatch = modifiers.match(/references\s+([`"\w.]+)\s*\(([^)]*)\)/i);
+    const defMatch = modifiers.match(/\bdefault\s+('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|[^\s,]+)/i);
+    return {
+      name: name,
+      type: typeInfo.type,
+      pk: /\bprimary\s+key\b/i.test(modifiers),
+      notNull: /\bnot\s+null\b/i.test(modifiers),
+      unique: /\bunique\b/i.test(modifiers),
+      autoIncrement: /\bauto_increment\b/i.test(modifiers),
+      ref: refMatch ? { table: unquoteSqlName(refMatch[1]), column: unquoteSqlName(refMatch[2]) } : null,
+      def: defMatch ? defMatch[1] : null
+    };
+  }
+
+  function parseSql(statements) {
+    const tables = [];
+    const tableMap = new Map();
+    const inserts = [];
+    let ignored = 0;
+
+    statements.forEach((statement) => {
+      const head = statement.match(/^create\s+(?:temporary\s+)?table\s+(?:if\s+not\s+exists\s+)?([`"\[]?[\w$.-]+[`"\]]?(?:\s*\.\s*[`"\[]?[\w$.-]+[`"\]]?)?)\s*\(/i);
+      if (head) {
+        const openIndex = statement.indexOf('(', head[0].length - 1);
+        const closeIndex = findClosingParen(statement, openIndex);
+        if (closeIndex === -1) { ignored += 1; return; }
+        const displayName = unquoteSqlName(head[1].replace(/\s+/g, ''));
+        const body = statement.slice(openIndex + 1, closeIndex);
+        const parts = splitTopLevel(body, ',');
+        const table = {
+          name: displayName,
+          bare: bareTableName(displayName),
+          columns: [],
+          primaryKeys: [],
+          foreignKeys: []
+        };
+        const tableConstraints = [];
+        parts.forEach((part) => {
+          const trimmed = part.trim();
+          if (!trimmed) return;
+          const withoutConstraint = trimmed.replace(/^constraint\s+[`"\w.]+\s+/i, '');
+          const pkMatch = withoutConstraint.match(/^primary\s+key\s*\(([^)]*)\)/i);
+          const fkMatch = withoutConstraint.match(/^foreign\s+key\s*\(([^)]*)\)\s*references\s+([`"\w.]+)\s*\(([^)]*)\)/i);
+          const uqMatch = withoutConstraint.match(/^unique(?:\s+(?:key|index))?(?:\s+[`"\w.]+)?\s*\(([^)]*)\)/i);
+          if (/^(key|index|fulltext|spatial)\b/i.test(withoutConstraint) || /^check\b/i.test(withoutConstraint)) {
+            return;
+          }
+          if (pkMatch) {
+            table.primaryKeys = splitTopLevel(pkMatch[1], ',').map((col) => unquoteSqlName(col));
+            return;
+          }
+          if (fkMatch) {
+            tableConstraints.push({
+              columns: splitTopLevel(fkMatch[1], ',').map((col) => unquoteSqlName(col)),
+              refTable: unquoteSqlName(fkMatch[2]),
+              refColumns: splitTopLevel(fkMatch[3], ',').map((col) => unquoteSqlName(col))
+            });
+            return;
+          }
+          if (uqMatch) {
+            splitTopLevel(uqMatch[1], ',').forEach((col) => {
+              const colName = unquoteSqlName(col);
+              const found = table.columns.find((c) => c.name.toLowerCase() === colName.toLowerCase());
+              if (found) found.unique = true;
+            });
+            return;
+          }
+          if (withoutConstraint !== trimmed && /^primary\s+key|^unique|^foreign\s+key/i.test(withoutConstraint)) {
+            return;
+          }
+          const column = parseSqlColumn(trimmed);
+          if (column) table.columns.push(column);
+        });
+        table.primaryKeys.forEach((pk) => {
+          const column = table.columns.find((c) => c.name.toLowerCase() === pk.toLowerCase());
+          if (column) column.pk = true;
+        });
+        tableConstraints.forEach((constraint) => {
+          table.foreignKeys.push(constraint);
+          constraint.columns.forEach((colName, index) => {
+            const column = table.columns.find((c) => c.name.toLowerCase() === colName.toLowerCase());
+            if (column) {
+              column.ref = {
+                table: constraint.refTable,
+                column: constraint.refColumns[index] || constraint.refColumns[0] || ''
+              };
+            }
+          });
+        });
+        if (tableMap.has(table.bare.toLowerCase())) {
+          const existing = tableMap.get(table.bare.toLowerCase());
+          existing.columns = table.columns;
+          existing.primaryKeys = table.primaryKeys;
+          existing.foreignKeys = table.foreignKeys;
+        } else {
+          tableMap.set(table.bare.toLowerCase(), table);
+          tables.push(table);
+        }
+        return;
+      }
+
+      const insertHead = statement.match(/^insert\s+(?:ignore\s+)?into\s+([`"\w.]+)\s*(?:\(([^)]*)\))?\s*values\s*([\s\S]+)$/i);
+      if (insertHead) {
+        let valuesPart = insertHead[3].replace(/\s+on\s+duplicate\s+key[\s\S]*$/i, '');
+        const rows = [];
+        let i = 0;
+        while (i < valuesPart.length) {
+          if (valuesPart[i] !== '(') { i += 1; continue; }
+          const close = findClosingParen(valuesPart, i);
+          if (close === -1) break;
+          const inner = valuesPart.slice(i + 1, close);
+          const values = splitTopLevel(inner, ',').map((token) => {
+            const trimmed = token.trim();
+            if (/^null$/i.test(trimmed)) return { type: 'null', value: 'NULL' };
+            if ((trimmed[0] === "'" && trimmed[trimmed.length - 1] === "'") ||
+                (trimmed[0] === '"' && trimmed[trimmed.length - 1] === '"')) {
+              return { type: 'string', value: unescapeSqlString(trimmed) };
+            }
+            if (/^[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i.test(trimmed)) return { type: 'number', value: trimmed };
+            return { type: 'expr', value: trimmed };
+          });
+          rows.push(values);
+          i = close + 1;
+        }
+        const tableName = unquoteSqlName(insertHead[1]);
+        const explicitColumns = insertHead[2]
+          ? splitTopLevel(insertHead[2], ',').map((col) => unquoteSqlName(col))
+          : null;
+        const schema = tableMap.get(bareTableName(tableName).toLowerCase());
+        const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+        let columns = explicitColumns;
+        if (!columns && schema) columns = schema.columns.map((col) => col.name);
+        if (!columns) {
+          columns = [];
+          for (let c = 0; c < width; c += 1) columns.push('column_' + (c + 1));
+        }
+        inserts.push({ table: tableName, columns: columns, rows: rows });
+        return;
+      }
+
+      if (/^create\s+table|^insert\s+/i.test(statement)) ignored += 1;
+      else if (!/^(use|set|start\s+transaction|commit|begin|lock\s+tables|unlock\s+tables|drop\s+table|alter\s+table|create\s+database|create\s+index|delimiter)/i.test(statement)) {
+        ignored += 0;
+      }
+    });
+
+    return { tables: tables, tableMap: tableMap, inserts: inserts, statements: statements.length };
+  }
+
+  function renderSqlBadges(column) {
+    const badges = [];
+    if (column.pk) badges.push('<span class="sql-badge pk">PRIMARY KEY</span>');
+    if (column.ref) badges.push('<span class="sql-badge fk" title="References ' + escAttr(column.ref.table + '.' + column.ref.column) + '">FOREIGN KEY</span>');
+    if (column.notNull) badges.push('<span class="sql-badge nn">NOT NULL</span>');
+    if (column.unique) badges.push('<span class="sql-badge uq">UNIQUE</span>');
+    return badges.length ? badges.join('') : '<span style="font-size:8.5px;color:#3f4650;font-family:var(--mono)">—</span>';
+  }
+
+  function renderSql(text, file) {
+    const statements = splitSqlStatements(String(text).replace(/^\uFEFF/, ''));
+    const parsed = parseSql(statements);
+    const totalRows = parsed.inserts.reduce((sum, insertion) => sum + insertion.rows.length, 0);
+    const fkCount = parsed.tables.reduce((sum, table) => sum + table.columns.filter((col) => col.ref).length, 0);
+
+    const tableCards = parsed.tables.map((table) => {
+      const insertsForTable = parsed.inserts.filter((ins) => bareTableName(ins.table).toLowerCase() === table.bare.toLowerCase());
+      const rows = insertsForTable.reduce((sum, ins) => sum + ins.rows.length, 0);
+      return '<div class="sql-table-card card">' +
+        '<div class="sql-table-head">' +
+          '<span class="tbl-ico">▤</span>' +
+          '<h3 title="' + escAttr(table.name) + '">' + esc(table.name) + '</h3>' +
+          '<span class="cols">' + table.columns.length + ' cols' + (rows ? ' · ' + rows + ' rows' : '') + '</span>' +
+        '</div>' +
+        '<div class="sql-cols">' +
+          table.columns.map((column) =>
+            '<div class="sql-col">' +
+              '<span class="sql-col-name" title="' + escAttr(column.name) + '">' + esc(column.name) + '</span>' +
+              '<span class="sql-type">' + esc(column.type) + '</span>' +
+              '<span class="sql-badges">' + renderSqlBadges(column) + '</span>' +
+              (column.ref ? '<div class="sql-ref">→ ' + esc(column.ref.table) + '(' + esc(column.ref.column) + ')</div>' : '') +
+              (column.def ? '<div class="sql-default" title="' + escAttr('DEFAULT ' + column.def) + '">DEFAULT ' + esc(column.def) + '</div>' : '') +
+            '</div>'
+          ).join('') +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    const insertCards = parsed.inserts.map((insertion, index) => {
+      const rowsHtml = insertion.rows.map((row, rowIndex) => {
+        const cells = [];
+        for (let c = 0; c < insertion.columns.length; c += 1) {
+          const cell = row[c];
+          if (!cell) {
+            cells.push('<td class="sql-null">NULL</td>');
+          } else if (cell.type === 'null') {
+            cells.push('<td class="sql-null">NULL</td>');
+          } else if (cell.type === 'number') {
+            cells.push('<td class="sql-num">' + esc(cell.value) + '</td>');
+          } else if (cell.type === 'string') {
+            cells.push('<td class="sql-str" title="' + escAttr(cell.value) + '">' + esc(cell.value) + '</td>');
+          } else {
+            cells.push('<td class="sql-expr" title="' + escAttr(cell.value) + '">' + esc(cell.value) + '</td>');
+          }
+        }
+        return '<tr><td class="idx">' + (rowIndex + 1) + '</td>' + cells.join('') + '</tr>';
+      }).join('');
+      return '<div class="sql-insert card">' +
+        '<div class="sql-insert-head">' +
+          '<span class="stmt">INSERT INTO <b>' + esc(insertion.table) + '</b></span>' +
+          '<span class="rows">' + insertion.rows.length + ' row' + (insertion.rows.length === 1 ? '' : 's') + ' · ' + insertion.columns.length + ' columns' + (index === 0 ? '' : ' · statement ' + (index + 1)) + '</span>' +
+        '</div>' +
+        '<div class="table-scroll">' +
+          '<table class="data"><thead><tr><th class="idx">#</th>' +
+            insertion.columns.map((col) => '<th>' + esc(col) + '</th>').join('') +
+          '</tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    const emptyNotice = !parsed.tables.length && !parsed.inserts.length
+      ? '<div class="alert alert-warn"><span class="a-ico">!</span><div><strong>No CREATE TABLE or INSERT INTO statements found</strong><p>Other SQL statements were skipped safely. Check that the dump uses standard DDL/DML syntax.</p></div></div>'
+      : '';
+
+    return '<div class="page-head">' +
+        '<div><h2><span class="ext-badge sql">SQL</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+        '<div class="head-chips">' +
+          '<span class="chip"><b>' + parsed.tables.length + '</b> tables</span>' +
+          '<span class="chip"><b>' + parsed.inserts.length + '</b> inserts</span>' +
+          '<span class="chip"><b>' + fmtNumber(totalRows) + '</b> rows</span>' +
+          (fkCount ? '<span class="chip"><b>' + fkCount + '</b> FKs</span>' : '') +
+          '<span class="chip">' + fmtNumber(statements.length) + ' stmts</span>' +
+        '</div>' +
+      '</div>' +
+      emptyNotice +
+      (parsed.tables.length ? '<div class="panel-title">Schema <span class="count">' + parsed.tables.length + '</span></div><div class="sql-tables">' + tableCards + '</div>' : '') +
+      (parsed.inserts.length ? '<div class="panel-title">Inserted data <span class="count">' + fmtNumber(totalRows) + ' rows</span></div><div class="sql-inserts">' + insertCards + '</div>' : '');
+  }
+
+  /* =========================================================
+     JSON box-by-box visualizer
+     ========================================================= */
+  function jsonKind(value) {
+    if (value === null) return 'null';
+    if (Array.isArray(value)) return 'array';
+    return typeof value;
+  }
+
+  function countJsonNodes(value) {
+    if (Array.isArray(value)) return value.reduce((sum, item) => sum + countJsonNodes(item), 1);
+    if (value && typeof value === 'object') {
+      return Object.keys(value).reduce((sum, key) => sum + countJsonNodes(value[key]), 1);
+    }
+    return 1;
+  }
+
+  function jsonPrimitiveTile(key, value) {
+    const kind = value === null ? 'null' : typeof value;
+    let cls = 'jv-' + kind;
+    let display;
+    if (kind === 'string') display = '"' + value + '"';
+    else if (kind === 'null') display = 'null';
+    else if (kind === 'undefined') display = 'undefined';
+    else display = String(value);
+    const full = display.length > 220 ? display.slice(0, 220) + '…' : display;
+    return '<div class="json-tile">' +
+      '<span class="jk" title="' + escAttr(String(key)) + '">' + esc(key) + '</span>' +
+      '<span class="jv ' + cls + '" title="' + escAttr(display) + '">' + esc(full) + '</span>' +
+    '</div>';
+  }
+
+  function renderJsonBox(key, value, depth) {
+    const isArray = Array.isArray(value);
+    const entries = isArray ? value.map((item, index) => [index, item]) : Object.entries(value);
+    const count = entries.length;
+    const kind = isArray ? 'array' : 'object';
+    const leaves = [];
+    const children = [];
+    entries.forEach((entry) => {
+      const childKey = entry[0];
+      const childValue = entry[1];
+      if (childValue !== null && typeof childValue === 'object') {
+        children.push(renderJsonBox(isArray ? '[' + childKey + ']' : childKey, childValue, depth + 1));
+      } else {
+        leaves.push(jsonPrimitiveTile(isArray ? '[' + childKey + ']' : childKey, childValue));
+      }
+    });
+    const label = depth === 0 ? (key || 'root') : key;
+    return '<div class="json-box" data-depth="' + depth + '">' +
+      '<div class="json-box-head" data-toggle-box="1" title="Click to collapse / expand">' +
+        '<span class="json-caret"></span>' +
+        '<span class="json-key' + (depth === 0 ? ' root' : '') + '" title="' + escAttr(String(label)) + '">' + esc(label) + '</span>' +
+        '<span class="json-kind ' + (isArray ? 'arr' : 'obj') + '">' + kind + '</span>' +
+        '<span class="json-meta">' + count + (isArray ? ' items' : ' keys') + '</span>' +
+      '</div>' +
+      '<div class="json-box-body">' +
+        (leaves.length ? '<div class="json-leaves">' + leaves.join('') + '</div>' : '') +
+        (children.length ? '<div class="json-children">' + children.join('') + '</div>' : '') +
+        (!leaves.length && !children.length ? '<div class="muted" style="font-family:var(--mono);font-size:10.5px;padding:2px 4px">empty ' + kind + '</div>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderJson(text, file) {
+    const headStart = '<div class="page-head">' +
+      '<div><h2><span class="ext-badge json">JSON</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>';
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      let message = err && err.message ? err.message : String(err);
+      let hint = '';
+      const posMatch = message.match(/position\s+(\d+)/i);
+      if (posMatch) {
+        const pos = Number(posMatch[1]);
+        const before = text.slice(0, pos);
+        const line = before.split('\n').length;
+        const column = pos - before.lastIndexOf('\n');
+        hint = 'Error near line ' + line + ', column ' + column + '.';
+      } else if (err && typeof err.lineNumber === 'number') {
+        hint = 'Error near line ' + err.lineNumber + ', column ' + err.columnNumber + '.';
+      }
+      return headStart +
+        '<div class="head-chips"><span class="chip">' + fmtBytes(text.length) + '</span></div></div>' +
+        '<div class="alert alert-error"><span class="a-ico">×</span><div><strong>Invalid JSON</strong><p>' + esc(hint || 'The file could not be parsed.') + ' <code>' + esc(message) + '</code></p></div>' +
+        '<div class="alert-act"><button type="button" class="btn" data-action="show-source">View raw source</button></div></div>';
+    }
+
+    const kind = jsonKind(data);
+    const topCount = kind === 'array' ? data.length : (kind === 'object' ? Object.keys(data).length : 1);
+    const isContainer = data !== null && typeof data === 'object';
+    const total = countJsonNodes(data);
+    const chips = '<div class="head-chips">' +
+      '<span class="chip">type <b>' + esc(kind) + '</b></span>' +
+      '<span class="chip"><b>' + topCount + '</b> top-level ' + (kind === 'array' ? 'items' : 'keys') + '</span>' +
+      '<span class="chip"><b>' + fmtNumber(total) + '</b> total nodes</span>' +
+      '<span class="chip">' + fmtBytes(text.length) + '</span>' +
+    '</div>';
+
+    const summary = '<div class="json-summary card">' +
+      '<span class="chip"><b>root</b> ' + esc(kind) + '</span>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn" data-action="json-expand">Expand all</button>' +
+      '<button type="button" class="btn" data-action="json-collapse">Collapse all</button>' +
+    '</div>';
+
+    const tree = isContainer
+      ? renderJsonBox('root', data, 0)
+      : '<div class="json-root"><div class="json-box" data-depth="0"><div class="json-box-head" style="cursor:default"><span class="json-key root">root</span><span class="json-kind">' + esc(kind) + '</span><span class="json-meta">1 value</span></div><div class="json-box-body"><div class="json-leaves">' + jsonPrimitiveTile('value', data) + '</div></div></div></div>';
+
+    return headStart + chips + '</div>' +
+      summary +
+      '<div class="json-root" id="json-root">' + tree + '</div>';
+  }
+
+  /* =========================================================
+     Markdown visualizer
+     ========================================================= */
+  async function renderMarkdown(text, file, seq) {
+    const head = '<div class="page-head">' +
+      '<div><h2><span class="ext-badge md">MD</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="head-chips"><span class="chip">' + fmtNumber(text.split('\n').length) + ' lines</span><span class="chip">' + fmtBytes(text.length) + '</span></div>' +
+    '</div>';
+    els.content.innerHTML = head + '<div class="md-card card" style="padding:40px;text-align:center;color:var(--dim);font-family:var(--mono);font-size:11px">Loading Markdown renderer…</div>';
+
+    let marked;
+    try {
+      marked = await ensureMarked();
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      els.content.innerHTML = head + '<div class="alert alert-error"><span class="a-ico">×</span><div><strong>Markdown renderer failed to load</strong><p>' + esc(err.message) + '</p></div><div class="alert-act"><button type="button" class="btn" data-action="show-source">View raw source</button></div></div>';
+      return;
+    }
+    if (seq !== state.loadSeq) return;
+
+    let html;
+    try {
+      html = marked.parse(text, { gfm: true, breaks: false });
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      els.content.innerHTML = head + '<div class="alert alert-error"><span class="a-ico">×</span><div><strong>Could not parse Markdown</strong><p>' + esc(err.message) + '</p></div><div class="alert-act"><button type="button" class="btn" data-action="show-source">View raw source</button></div></div>';
+      return;
+    }
+    if (seq !== state.loadSeq) return;
+
+    els.content.innerHTML = head + '<div class="md-wrap"><div class="md-card"><article class="markdown-body">' + html + '</article></div></div>';
+    const article = els.content.querySelector('.markdown-body');
+    if (!article) return;
+
+    article.querySelectorAll('script,iframe,object,embed,form,base,meta,link').forEach((node) => node.remove());
+    article.querySelectorAll('*').forEach((node) => {
+      Array.prototype.slice.call(node.attributes || []).forEach((attr) => {
+        if (/^on/i.test(attr.name)) node.removeAttribute(attr.name);
+        if ((attr.name === 'href' || attr.name === 'src') && /^\s*javascript:/i.test(attr.value)) node.removeAttribute(attr.name);
+      });
+    });
+    article.querySelectorAll('a[href^="http"]').forEach((link) => {
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+    });
+    article.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+      box.disabled = true;
+    });
+
+    // Highlighting is optional, so never keep the preview spinner waiting on it.
+    ensureHljs().then((hljs) => {
+      if (!hljs || seq !== state.loadSeq) return;
+      article.querySelectorAll('pre code').forEach((block) => {
+        try { hljs.highlightElement(block); } catch (err) { /* skip block */ }
+      });
+    }).catch(() => { /* preview remains readable without highlighting */ });
+  }
+
+  /* =========================================================
+     Empty / error states
+     ========================================================= */
+  function emptyHtml(title, message) {
+    return '<div class="empty">' +
+      '<div class="empty-icon">◈</div>' +
+      '<h2>' + esc(title || 'Visualize your project folder') + '</h2>' +
+      '<p>' + esc(message || 'Open a local folder and explore CSS, JavaScript, SQL, JSON and Markdown as rich, interactive previews.') + '</p>' +
+      '<button type="button" class="btn accent" data-action="open-folder">Open Folder</button>' +
+      '<div class="empty-chips">' +
+        '<span class="chip"><span class="ext-badge css">CSS</span> palette & live styles</span>' +
+        '<span class="chip"><span class="ext-badge js">JS</span> call graph</span>' +
+        '<span class="chip"><span class="ext-badge sql">SQL</span> schema & rows</span>' +
+        '<span class="chip"><span class="ext-badge json">JSON</span> box hierarchy</span>' +
+        '<span class="chip"><span class="ext-badge md">MD</span> rich preview</span>' +
+      '</div>' +
+      '<div class="empty-note">Files are read locally in your browser — nothing is uploaded.</div>' +
+      '<div class="empty-drop-note">…or drag &amp; drop a folder anywhere on this page.</div>' +
+    '</div>';
+  }
+
+  function renderEmpty() {
+    els.content.innerHTML = emptyHtml();
+    updateTopbar();
+  }
+
+  function errorPanel(title, message) {
+    return '<div class="alert alert-error"><span class="a-ico">×</span><div><strong>' + esc(title) + '</strong><p>' + esc(message) + '</p></div>' +
+      (state.active ? '<div class="alert-act"><button type="button" class="btn" data-action="show-source">View raw source</button></div>' : '') +
+      '</div>';
+  }
+
+  /* =========================================================
+     Events
+     ========================================================= */
+  function closeSidebar() {
+    els.sidebar.classList.remove('open');
+    els.backdrop.classList.remove('show');
+  }
+  function toggleSidebar() {
+    const open = !els.sidebar.classList.contains('open');
+    els.sidebar.classList.toggle('open', open);
+    els.backdrop.classList.toggle('show', open);
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+
+    const copyEl = target.closest('[data-copy]');
+    if (copyEl) {
+      event.preventDefault();
+      copyText(copyEl.dataset.copy);
+      return;
+    }
+
+    const actionEl = target.closest('[data-action]');
+    if (actionEl) {
+      const action = actionEl.dataset.action;
+      if (action === 'open-folder') {
+        closeSidebar();
+        openFolderPicker();
+        return;
+      }
+      if (action === 'show-source') {
+        state.view = 'source';
+        setViewButtons();
+        renderActive(state.loadSeq);
+        return;
+      }
+      if (action === 'copy-source') {
+        copyText(state.activeText);
+        return;
+      }
+      if (action === 'json-expand') {
+        $$('#json-root .json-box').forEach((box) => box.classList.remove('collapsed'));
+        return;
+      }
+      if (action === 'json-collapse') {
+        $$('#json-root .json-box').forEach((box) => box.classList.add('collapsed'));
+        return;
+      }
+    }
+
+    const fileBtn = target.closest('[data-file]');
+    if (fileBtn) {
+      const file = state.fileIndex.get(fileBtn.dataset.file);
+      if (file) {
+        closeSidebar();
+        openFile(file);
+      }
+      return;
+    }
+
+    const dirEl = target.closest('[data-dir]');
+    if (dirEl) {
+      const path = dirEl.dataset.dir;
+      if (state.expanded.has(path)) state.expanded.delete(path);
+      else state.expanded.add(path);
+      renderTree();
+      return;
+    }
+
+    const viewBtn = target.closest('[data-view]');
+    if (viewBtn && !viewBtn.disabled) {
+      if (state.view === viewBtn.dataset.view) return;
+      state.view = viewBtn.dataset.view;
+      setViewButtons();
+      if (state.active) {
+        els.viewport.scrollTop = 0;
+        renderActive(state.loadSeq);
+      }
+      return;
+    }
+
+    const boxHead = target.closest('[data-toggle-box]');
+    if (boxHead) {
+      const box = boxHead.closest('.json-box');
+      if (box) box.classList.toggle('collapsed');
+      return;
+    }
+  });
+
+  els.search.addEventListener('input', () => {
+    state.search = els.search.value;
+    renderTree();
+  });
+
+  els.menuBtn.addEventListener('click', toggleSidebar);
+  els.backdrop.addEventListener('click', closeSidebar);
+
+  els.fallbackInput.addEventListener('change', () => {
+    if (els.fallbackInput.files && els.fallbackInput.files.length) {
+      loadFallbackFiles(els.fallbackInput.files);
+    }
+  });
+
+  // Drag & drop folder support
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (event) => {
+    if (!event.dataTransfer) return;
+    const hasFiles = Array.prototype.some.call(event.dataTransfer.types || [], (type) => type === 'Files');
+    if (!hasFiles) return;
+    dragDepth += 1;
+    document.body.classList.add('dragging');
+  });
+  window.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) document.body.classList.remove('dragging');
+  });
+  window.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('dragging');
+    if (!event.dataTransfer) return;
+    const items = Array.prototype.slice.call(event.dataTransfer.items || []);
+    for (const item of items) {
+      if (item.kind !== 'file') continue;
+      if (typeof item.getAsFileSystemHandle === 'function') {
+        try {
+          const handle = await item.getAsFileSystemHandle();
+          if (handle && handle.kind === 'directory') {
+            await loadDirectoryHandle(handle);
+            return;
+          }
+        } catch (err) { /* fall through to file list */ }
+      }
+    }
+    if (event.dataTransfer.files && event.dataTransfer.files.length) {
+      loadFallbackFiles(event.dataTransfer.files);
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSidebar();
+  });
+
+  // Initial state
+  renderEmpty();
+  updateSidebar();
+  updateTopbar();
+})();
+</script>
+</body>
+</html>
