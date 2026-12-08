@@ -4,6 +4,67 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Folder Lens — Local File Visualizer</title>
+
+<!-- =========================================================
+     Social / Open Graph metadata
+     Canonical origin: https://folder-lens.pages.dev/
+     Scrapers require absolute URLs, so update these if the
+     deployment moves to another domain.
+     ========================================================= -->
+<meta name="description" content="Folder Lens is a single-file, no-build local folder visualizer: preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files in your browser. Nothing is uploaded." />
+<meta name="author" content="Folder Lens" />
+<meta name="theme-color" content="#0a0c10" />
+<meta name="color-scheme" content="dark" />
+<meta name="robots" content="index,follow" />
+<link rel="canonical" href="https://folder-lens.pages.dev/" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Folder Lens" />
+<meta property="og:locale" content="en_US" />
+<meta property="og:title" content="Folder Lens — Local File Visualizer" />
+<meta property="og:description" content="Open a local folder and preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDFs. Single HTML file, no build step, nothing uploaded." />
+<meta property="og:url" content="https://folder-lens.pages.dev/" />
+<meta property="og:image" content="https://folder-lens.pages.dev/asstes/og-image.png" />
+<meta property="og:image:secure_url" content="https://folder-lens.pages.dev/asstes/og-image.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Folder Lens dark social card: the title, the tagline and format chips for CSS, JS, shell, SQL, JSON, Markdown and PDF." />
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Folder Lens — Local File Visualizer" />
+<meta name="twitter:description" content="Open a local folder and preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDFs. Single HTML file, no build step, nothing uploaded." />
+<meta name="twitter:image" content="https://folder-lens.pages.dev/asstes/twitter-card.png" />
+<meta name="twitter:image:alt" content="Folder Lens — open a local folder, see your project clearly." />
+
+<link rel="icon" href="asstes/favicon.ico" sizes="any" />
+<link rel="icon" type="image/svg+xml" href="asstes/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="asstes/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="asstes/favicon-16.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="asstes/apple-touch-icon.png" />
+<link rel="manifest" href="asstes/site.webmanifest" />
+<meta name="apple-mobile-web-app-title" content="Folder Lens" />
+<meta name="application-name" content="Folder Lens" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Folder Lens",
+  "alternateName": "Folder Lens — Local File Visualizer",
+  "url": "https://folder-lens.pages.dev/",
+  "description": "A single-file local folder visualizer for CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files, with no build step and no uploads.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "Requires a Chromium-based browser (Chrome or Edge) for full local folder access.",
+  "image": "https://folder-lens.pages.dev/asstes/og-image.png",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github-dark.min.css" />
 <style id="app-styles">
@@ -297,26 +358,90 @@
   /* ---------- Loading overlay ---------- */
   .overlay{
     position:fixed;inset:0;z-index:90;display:grid;place-items:center;
-    background:rgba(4,6,9,.72);backdrop-filter:blur(4px);
-    opacity:0;pointer-events:none;transition:opacity .18s ease;
+    background:radial-gradient(circle at 50% 38%,#0ea5e914,transparent 58%),rgba(4,6,9,.78);
+    backdrop-filter:blur(5px);
+    opacity:0;pointer-events:none;transition:opacity .2s ease;
   }
   .overlay.show{opacity:1;pointer-events:auto}
   .loader-box{
-    display:flex;align-items:center;gap:18px;padding:24px 30px;min-width:310px;
-    background:#0c1015;border:1px solid #2a323c;border-radius:16px;
-    box-shadow:0 30px 70px #000c,inset 0 1px 0 #ffffff08;
+    position:relative;width:min(410px,calc(100vw - 44px));padding:22px 24px 17px;
+    background:linear-gradient(160deg,#101720,#090d12 62%);
+    border:1px solid #27313b;border-radius:18px;overflow:hidden;
+    box-shadow:0 34px 90px #000d,inset 0 1px 0 #ffffff0a,0 0 0 1px #0ea5e910;
+    transform:translateY(12px) scale(.975);opacity:0;
+    transition:transform .26s cubic-bezier(.2,.8,.3,1),opacity .26s ease;
   }
-  .spinner{
-    width:38px;height:38px;flex:0 0 auto;border-radius:50%;
-    border:2px solid #1e293b;border-top-color:var(--accent);border-right-color:#818cf8aa;
-    animation:spin .8s linear infinite;
+  .overlay.show .loader-box{transform:none;opacity:1}
+  .loader-box::before{
+    content:'';position:absolute;inset:0 0 auto;height:1px;
+    background:linear-gradient(90deg,transparent,#0ea5e966,transparent);
   }
+  .loader-head{display:flex;align-items:center;gap:14px}
+  .loader-mark{position:relative;width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center}
+  .loader-ring{
+    position:absolute;inset:0;border-radius:50%;
+    background:conic-gradient(from 0deg,#0ea5e900,#38bdf8,#818cf8,#0ea5e900);
+    -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
+    mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));
+    animation:spin 1.15s linear infinite;
+  }
+  .loader-core{
+    width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
+    background:#0a1017;border:1px solid #243040;color:#7dd3fc;
+    font-family:var(--mono);font-size:10px;letter-spacing:.4px;
+    box-shadow:0 0 18px #0ea5e92b;animation:core-pulse 2.4s ease-in-out infinite;
+  }
+  .loader-copy{flex:1 1 auto;min-width:0}
+  .loader-title{font-size:13px;font-weight:600;letter-spacing:.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .loader-sub{
+    font-size:11px;color:var(--dim);font-family:var(--mono);margin-top:4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .loader-pct{
+    flex:0 0 auto;font-family:var(--mono);font-size:12px;color:#7dd3fc;
+    font-variant-numeric:tabular-nums;min-width:38px;text-align:right;
+  }
+  .loader-track{
+    position:relative;height:6px;margin-top:18px;border-radius:999px;overflow:hidden;
+    background:#0c131a;box-shadow:inset 0 1px 2px #0009,inset 0 0 0 1px #ffffff08;
+  }
+  .loader-fill{
+    position:relative;height:100%;width:100%;border-radius:inherit;
+    background:linear-gradient(90deg,#0284c7,#22d3ee,#818cf8,#22d3ee);background-size:220% 100%;
+    transform:scaleX(0);transform-origin:left center;
+    transition:transform .38s cubic-bezier(.25,.8,.3,1);
+    animation:bar-flow 2.4s linear infinite;
+    box-shadow:0 0 16px #22d3ee55;
+  }
+  .loader-fill::after{
+    content:'';position:absolute;inset:0;
+    background:linear-gradient(90deg,transparent,#ffffff4d,transparent);
+    animation:bar-sheen 1.9s ease-in-out infinite;
+  }
+  .overlay.indeterminate .loader-fill{
+    width:34%;transform:none;
+    animation:bar-flow 2.4s linear infinite,loader-slide 1.35s cubic-bezier(.55,.1,.45,.9) infinite;
+  }
+  .overlay.indeterminate .loader-pct{color:#475569}
+  .loader-foot{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    margin-top:11px;font-family:var(--mono);font-size:10.5px;color:var(--dim);
+  }
+  .loader-stage{display:flex;align-items:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .loader-stage::before{
+    content:'';width:5px;height:5px;border-radius:50%;background:#4ade80;margin-right:7px;flex:0 0 auto;
+    animation:status-pulse 1.6s ease-out infinite;
+  }
+  .overlay.indeterminate .loader-stage::before{background:#38bdf8}
+  .loader-hint{flex:0 0 auto;color:#3f4b59}
   @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes bar-flow{to{background-position:-120% 0}}
+  @keyframes bar-sheen{0%{transform:translateX(-110%)}60%,100%{transform:translateX(110%)}}
+  @keyframes loader-slide{0%{margin-left:-34%}100%{margin-left:100%}}
+  @keyframes core-pulse{0%,100%{box-shadow:0 0 18px #0ea5e92b}50%{box-shadow:0 0 24px #0ea5e94d}}
   @keyframes status-pulse{0%,100%{box-shadow:0 0 0 0 #4ade8055}55%{box-shadow:0 0 0 5px #4ade8000}}
   @keyframes content-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
   @keyframes card-in{from{opacity:0;transform:translateY(7px) scale(.995)}to{opacity:1;transform:translateY(0) scale(1)}}
-  .loader-title{font-size:13px;font-weight:600;letter-spacing:.1px}
-  .loader-sub{font-size:11px;color:var(--dim);font-family:var(--mono);margin-top:4px}
 
   .toast{
     position:fixed;left:50%;bottom:28px;transform:translate(-50%,14px);z-index:100;
@@ -816,12 +941,25 @@
 
 <input type="file" id="fallback-input" webkitdirectory directory multiple hidden />
 <div class="drop-hint" aria-hidden="true"><b>Drop a folder</b><span>CSS · JS · Shell · SQL · JSON · Markdown · PDF</span></div>
-<div class="overlay" id="overlay" role="status" aria-live="polite">
+<div class="overlay indeterminate" id="overlay" role="status" aria-live="polite">
   <div class="loader-box">
-    <div class="spinner"></div>
-    <div>
-      <div class="loader-title" id="loader-title">Parsing &amp; Building Preview...</div>
-      <div class="loader-sub" id="loader-sub">Reading local files</div>
+    <div class="loader-head">
+      <div class="loader-mark" aria-hidden="true">
+        <span class="loader-ring"></span>
+        <span class="loader-core">FL</span>
+      </div>
+      <div class="loader-copy">
+        <div class="loader-title" id="loader-title">Parsing &amp; Building Preview...</div>
+        <div class="loader-sub" id="loader-sub">Reading local files</div>
+      </div>
+      <div class="loader-pct" id="loader-pct">&middot;&middot;&middot;</div>
+    </div>
+    <div class="loader-track" id="loader-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Loading progress">
+      <div class="loader-fill" id="loader-fill"></div>
+    </div>
+    <div class="loader-foot">
+      <span class="loader-stage" id="loader-stage">Initializing</span>
+      <span class="loader-hint">Files stay on your device</span>
     </div>
   </div>
 </div>
@@ -890,6 +1028,10 @@
     overlay: $('#overlay'),
     loaderTitle: $('#loader-title'),
     loaderSub: $('#loader-sub'),
+    loaderPct: $('#loader-pct'),
+    loaderFill: $('#loader-fill'),
+    loaderTrack: $('#loader-track'),
+    loaderStage: $('#loader-stage'),
     toast: $('#toast'),
     fallbackInput: $('#fallback-input'),
     sidebar: $('#sidebar'),
@@ -1227,13 +1369,90 @@
     toast('Copied to clipboard');
   }
 
-  function showLoading(title, sub) {
+  /* Loading overlay: a determinate progress bar when stages are known,
+     otherwise an indeterminate sweep that reports what it is doing. */
+  let loadTarget = 0;
+  let loadShown = 0;
+  let loadRaf = 0;
+  let loadResetTimer = 0;
+
+  function paintProgress() {
+    const pct = Math.round(loadShown);
+    els.loaderFill.style.transform = 'scaleX(' + (loadShown / 100).toFixed(4) + ')';
+    els.loaderPct.textContent = pct + '%';
+    els.loaderTrack.setAttribute('aria-valuenow', String(pct));
+  }
+
+  function animateProgress() {
+    if (loadRaf) cancelAnimationFrame(loadRaf);
+    const step = () => {
+      const diff = loadTarget - loadShown;
+      if (Math.abs(diff) < 0.4) {
+        loadShown = loadTarget;
+        paintProgress();
+        loadRaf = 0;
+        return;
+      }
+      loadShown += diff * 0.16;
+      paintProgress();
+      loadRaf = requestAnimationFrame(step);
+    };
+    loadRaf = requestAnimationFrame(step);
+  }
+
+  function setLoadingProgress(value, stage) {
+    if (!els.loaderTrack) return;
+    if (loadRaf) { cancelAnimationFrame(loadRaf); loadRaf = 0; }
+    els.overlay.classList.remove('indeterminate');
+    loadTarget = Math.max(0, Math.min(100, Number(value) || 0));
+    paintProgress();
+    animateProgress();
+    if (stage) els.loaderStage.textContent = stage;
+  }
+
+  function setLoadingIndeterminate(stage) {
+    if (loadRaf) { cancelAnimationFrame(loadRaf); loadRaf = 0; }
+    loadTarget = 0;
+    loadShown = 0;
+    els.loaderFill.style.transform = '';
+    els.loaderPct.textContent = '\u00b7\u00b7\u00b7';
+    els.loaderTrack.removeAttribute('aria-valuenow');
+    els.overlay.classList.add('indeterminate');
+    if (stage) els.loaderStage.textContent = stage;
+  }
+
+  function setLoadingDetail(text) {
+    els.loaderSub.textContent = text;
+  }
+
+  function showLoading(title, sub, opts) {
+    opts = opts || {};
+    if (loadResetTimer) { clearTimeout(loadResetTimer); loadResetTimer = 0; }
     els.loaderTitle.textContent = title || 'Parsing & Building Preview...';
     els.loaderSub.textContent = sub || 'Reading local files';
+    if (opts.progress == null) {
+      setLoadingIndeterminate(opts.stage || 'Working');
+    } else {
+      loadShown = Math.max(0, Math.min(100, opts.progress));
+      setLoadingProgress(opts.progress, opts.stage || 'Starting');
+    }
     els.overlay.classList.add('show');
   }
+
   function hideLoading() {
+    if (loadRaf) { cancelAnimationFrame(loadRaf); loadRaf = 0; }
     els.overlay.classList.remove('show');
+    if (loadResetTimer) clearTimeout(loadResetTimer);
+    loadResetTimer = window.setTimeout(() => {
+      loadResetTimer = 0;
+      if (els.overlay.classList.contains('show')) return;
+      loadTarget = 0;
+      loadShown = 0;
+      loadTarget = 0;
+      els.loaderSub.textContent = 'Reading local files';
+      els.loaderStage.textContent = 'Initializing';
+      setLoadingIndeterminate('Initializing');
+    }, 240);
   }
 
   function setViewButtons() {
@@ -1384,9 +1603,18 @@
   /* =========================================================
      Folder scanning, tree, sidebar
      ========================================================= */
-  async function scanDirectoryHandle(dirHandle) {
+  async function scanDirectoryHandle(dirHandle, onProgress) {
     const files = [];
     const seen = new Set();
+    let visited = 0;
+    let lastReport = 0;
+    function report(label) {
+      if (!onProgress) return;
+      const now = Date.now();
+      if (now - lastReport < 70 && label !== '') return;
+      lastReport = now;
+      onProgress(files.length, label);
+    }
     async function walk(handle, base, depth) {
       if (depth > 24) return;
       const entries = [];
@@ -1413,8 +1641,11 @@
             getFile: () => entry.getFile(),
             handle: entry
           });
+          visited += 1;
+          if (visited % 12 === 0) report(base);
         } else if (entry.kind === 'directory') {
           if (IGNORED_DIRS.has(entry.name.toLowerCase())) continue;
+          report(base + entry.name + '/');
           await walk(entry, base + entry.name + '/', depth + 1);
         }
       }
@@ -1579,9 +1810,17 @@
   }
 
   async function loadDirectoryHandle(dirHandle) {
-    showLoading('Scanning folder...', 'Ignoring node_modules · .git · vendor');
+    showLoading('Scanning folder...', 'Ignoring node_modules · .git · vendor', {
+      stage: 'Walking directory tree'
+    });
     try {
-      const files = await scanDirectoryHandle(dirHandle);
+      const files = await scanDirectoryHandle(dirHandle, (count, dir) => {
+        setLoadingDetail(
+          (dir ? dir : 'Scanning folder') + ' \u00b7 ' + count + ' supported file' + (count === 1 ? '' : 's')
+        );
+        els.loaderStage.textContent = 'Reading ' + (dir || 'folder');
+      });
+      setLoadingDetail('Found ' + files.length + ' supported files');
       state.dirHandle = dirHandle;
       applyLoadedFiles(files, dirHandle.name, 0);
       if (!files.length) {
@@ -1671,7 +1910,9 @@
       toast('Reopen the folder to see newly added files', true);
       return;
     }
-    showLoading('Refreshing folder...', 'Checking for new or changed files');
+    showLoading('Refreshing folder...', 'Checking for new or changed files', {
+      stage: 'Rescanning folder'
+    });
     const files = await scanHandleWithPermission(handle, true);
     if (!files) {
       hideLoading();
@@ -1754,7 +1995,10 @@
     scheduleUiSave();
     state.loadSeq += 1;
     const seq = state.loadSeq;
-    showLoading('Parsing & Building Preview...', file.name);
+    showLoading('Parsing & Building Preview...', file.name, {
+      progress: 8,
+      stage: 'Reading file'
+    });
     const started = Date.now();
     let text = '';
     let data = null;
@@ -1767,6 +2011,7 @@
       readError = err;
     }
     if (seq !== state.loadSeq) return;
+    if (!readError) setLoadingProgress(45, 'Parsing content');
     if (readError) {
       state.activeText = '';
       els.content.innerHTML = errorPanel(
@@ -1782,6 +2027,7 @@
     updateSidebar();
     scheduleUiSave();
     els.viewport.scrollTop = 0;
+    if (seq === state.loadSeq) setLoadingProgress(72, 'Building preview');
     try {
       await renderActive(seq);
     } catch (err) {
@@ -1789,6 +2035,7 @@
       els.content.innerHTML = errorPanel('Preview failed', err && err.message ? err.message : String(err));
     }
     if (seq !== state.loadSeq) return;
+    setLoadingProgress(100, 'Preview ready');
     const elapsed = Date.now() - started;
     if (!fromFolderOpen && elapsed < 420) await delay(420 - elapsed);
     else if (fromFolderOpen && elapsed < 250) await delay(250 - elapsed);
