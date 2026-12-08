@@ -1,7 +1,5 @@
 <div align="center">
 
-![OG-Image](assets/og-image.jpg)
-
 # Folder Lens
 
 **Open a local folder. See your project clearly.**
@@ -15,6 +13,8 @@ A single-file, no-build visualizer for CSS, JavaScript, shell scripts, SQL, JSON
 [Features](#features) · [Quick start](#quick-start) · [GitHub Pages](#host-on-github-pages) · [Browser support](#browser-support-and-notes)
 
 </div>
+
+![OG-Image](assets/og-image.jpg)
 
 ---
 
