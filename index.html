@@ -3755,7 +3755,8 @@
     }
 
     .nb-cell {
-      display: flex;
+      display: grid;
+      grid-template-columns: 86px minmax(0, 1fr);
       gap: 0;
       border: 1px solid #1c2734;
       border-radius: 9px;
@@ -3768,7 +3769,6 @@
     }
 
     .nb-gutter {
-      flex: 0 0 86px;
       padding: 10px 8px;
       text-align: right;
       font-family: var(--mono);
@@ -3776,6 +3776,13 @@
       color: #6ee7b7;
       background: #090e13;
       border-right: 1px solid #1a2532
+    }
+
+    /* Output label lives in its own gutter row, aligned with the output body
+       just like Jupyter, instead of sitting above the content. */
+    .nb-gutter-out {
+      padding-top: 9px;
+      border-top: 1px dashed #1e2a37
     }
 
     .nb-lang {
@@ -3786,7 +3793,6 @@
     }
 
     .nb-body {
-      flex: 1;
       min-width: 0;
       padding: 10px 12px
     }
@@ -3809,9 +3815,8 @@
     }
 
     .nb-outputs {
-      margin-top: 9px;
       border-top: 1px dashed #1e2a37;
-      padding-top: 8px
+      padding-top: 9px
     }
 
     .nb-out-label {
@@ -3819,7 +3824,7 @@
       font-size: 9px;
       color: #fbbf24;
       letter-spacing: .3px;
-      margin-bottom: 5px
+      white-space: nowrap
     }
 
     .nb-output-text,
@@ -8617,8 +8622,10 @@
             '<div class="nb-gutter"><span class="nb-in">In [' + esc(count) + ']:</span></div>' +
             '<div class="nb-body">' +
             '<pre class="nb-source"><code class="language-python" data-nb-code>' + esc(src) + '</code></pre>' +
-            (outputs ? '<div class="nb-outputs"><div class="nb-out-label">Out[' + esc(count) + ']:</div>' + outputs + '</div>' : '') +
-            '</div></div>';
+            '</div>' +
+            (outputs ? '<div class="nb-gutter nb-gutter-out"><span class="nb-out-label">Out[' + esc(count) + ']:</span></div>' +
+              '<div class="nb-body nb-outputs">' + outputs + '</div>' : '') +
+            '</div>';
         }).join('');
 
         els.content.innerHTML = '<div class="page-head"><div><h2><span class="ext-badge data">IPYNB</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
