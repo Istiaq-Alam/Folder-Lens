@@ -2273,6 +2273,12 @@
       els.content.innerHTML = file.ext === 'pdf' ? pdfSourceNotice(file) : rawSourceHtml(file, text);
       return;
     }
+    // Check before dispatching: structured visualisers build one DOM node per
+    // rule/function/row, and an unbounded graph is what crashes the tab.
+    if (meta.kind !== 'pdf' && meta.kind !== 'csv' && meta.kind !== 'code' && text.length > MAX_VISUAL_CHARS) {
+      els.content.innerHTML = oversizedNotice(file, text, meta);
+      return;
+    }
     if (meta.kind === 'css') {
       els.content.innerHTML = renderCss(text, file);
     } else if (meta.kind === 'js') {
@@ -2289,8 +2295,6 @@
       await renderPdf(state.activeData, file, seq);
     } else if (meta.kind === 'csv') {
       els.content.innerHTML = renderCsv(text, file);
-    } else if (meta.kind !== 'code' && text.length > MAX_VISUAL_CHARS) {
-      els.content.innerHTML = oversizedNotice(file, text, meta);
     } else {
       await renderCode(text, file, seq);
     }
@@ -2323,11 +2327,16 @@
     return '<button type="button" class="raw-icon-btn ' + (className || '') + '" data-action="' + action + '" title="' + escAttr(title) + '" aria-label="' + escAttr(title) + '"' + (disabled ? ' disabled' : '') + '>' + icon + '</button>';
   }
 
+  const RAW_PREVIEW_MAX_LINES = 20000;
+
   function rawSourceHtml(file, text) {
-    const lines = String(text).split('\n');
+    const allLines = String(text).split('\n');
+    const truncated = allLines.length > RAW_PREVIEW_MAX_LINES;
+    const lines = truncated ? allLines.slice(0, RAW_PREVIEW_MAX_LINES) : allLines;
+    const shownText = truncated ? lines.join('\n') : text;
     const gutter = [];
     for (let i = 1; i <= lines.length; i += 1) gutter.push(i);
-    const editing = !!state.editing;
+    const editing = !!state.editing && !truncated;
     const actions = editing
       ? rawIconButton('save-source', state.saving ? 'Saving…' : 'Save file', RAW_ICONS.save, 'save', state.saving) +
         rawIconButton('copy-source', 'Copy source', RAW_ICONS.copy) +
@@ -2340,9 +2349,10 @@
           '<span class="ext-badge ' + ((EXT_META[file.ext] || {}).badge || file.ext) + '">' + esc((EXT_META[file.ext] || { label: file.ext.toUpperCase() }).label) + '</span>' +
           '<span class="mono" style="font-size:11.5px">' + esc(file.path) + '</span>' +
           (editing ? '<span class="raw-editing-badge">EDITING</span>' : '') +
+          (truncated ? '<span class="raw-editing-badge">PARTIAL</span>' : '') +
           '<span class="grow"></span>' +
-          '<span class="meta"><span id="raw-line-count">' + fmtNumber(lines.length) + ' lines</span><span id="raw-byte-count">' + fmtBytes(text.length) + '</span></span>' +
-          actions +
+          '<span class="meta"><span id="raw-line-count">' + fmtNumber(allLines.length) + ' lines</span><span id="raw-byte-count">' + fmtBytes(text.length) + '</span></span>' +
+          (truncated ? '' : actions) +
         '</div>' +
         (editing
           ? '<div class="raw-edit-wrap">' +
@@ -2351,9 +2361,12 @@
             '</div>'
           : '<div class="raw-scroll">' +
               '<div class="raw-gutter">' + esc(gutter.join('\n')) + '</div>' +
-              '<pre class="raw-code"><code>' + esc(text) + '</code></pre>' +
+              '<pre class="raw-code"><code>' + esc(shownText) + '</code></pre>' +
             '</div>') +
-      '</div>';
+      '</div>' +
+      (truncated
+        ? '<div class="code-note">This file has ' + fmtNumber(allLines.length) + ' lines. Showing the first ' + fmtNumber(RAW_PREVIEW_MAX_LINES) + ' to keep the tab responsive, with copying and editing disabled for this view.</div>'
+        : '');
   }
 
   function startSourceEdit() {
