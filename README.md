@@ -1,5 +1,7 @@
 <div align="center">
 
+![OG-Image](assets/og-image.jpg)
+
 # Folder Lens
 
 **Open a local folder. See your project clearly.**
