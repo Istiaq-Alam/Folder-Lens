@@ -1,0 +1,108 @@
+/* Folder Lens CSS demo */
+:root {
+  --ink: #ececf1;
+  --muted: #b8b8c2;
+  --surface: #11151b;
+  --surface-raised: #1a202a;
+  --line: #303845;
+  --accent: #38bdf8;
+  --accent-soft: #0ea5e91f;
+  --success: #4ade80;
+  --danger: #f87171;
+  --radius: 12px;
+  --shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #0a0c10;
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+}
+
+.card {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 24px;
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.card-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.card-body {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid #0d948866;
+  border-radius: 999px;
+  background: #0d948826;
+  color: #6ee7b7;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.button {
+  padding: 9px 15px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.button.primary {
+  border-color: #38bdf866;
+  background: var(--accent-soft);
+  color: #bae6fd;
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 14px;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
+}
+
+@keyframes glow {
+  from {
+    box-shadow: 0 0 0 rgba(56, 189, 248, 0);
+  }
+  to {
+    box-shadow: 0 0 28px rgba(56, 189, 248, 0.35);
+  }
+}
