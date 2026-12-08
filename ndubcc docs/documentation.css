@@ -1,0 +1,105 @@
+@page {
+  size: A4;
+  margin: 18mm 17mm 20mm;
+}
+
+/* The cover is printed as page one with zero margins by the cover-only stylesheet. */
+
+@media print {
+  body:has(.cover-page) { margin: 0; padding: 0; }
+}
+
+:root { font-family: "Lato", "DejaVu Sans", sans-serif; color: #172b3a; }
+body { font-size: 9.2pt; line-height: 1.42; }
+h1, h2, h3, h4 { color: #123c7a; line-height: 1.2; page-break-after: avoid; }
+h1 { font-size: 23pt; margin-top: 0; border-bottom: 2px solid #06bbcc; padding-bottom: 7pt; }
+h2 { font-size: 16pt; margin-top: 22pt; }
+h3 { font-size: 12pt; margin-top: 15pt; }
+h4 { font-size: 10pt; }
+p, ul, ol, table, pre, blockquote { widows: 3; orphans: 3; }
+a { color: #075985; text-decoration: none; overflow-wrap: anywhere; }
+code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+code { color: #7c2d12; background: #f1f5f9; padding: 1pt 2pt; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f5f9; border: 1px solid #dbe4ee; border-radius: 4pt; padding: 7pt; page-break-inside: avoid; }
+blockquote { border-left: 3px solid #06bbcc; margin-left: 0; padding: 3pt 9pt; color: #475569; background: #f8fafc; }
+table { border-collapse: collapse; width: 100%; margin: 8pt 0 12pt; font-size: 8.2pt; page-break-inside: auto; }
+.contents-table { margin: 0; font-size: 8.5pt; page-break-inside: avoid; }
+.contents-table th, .contents-table td { padding: 3pt 5pt; }
+.contents-table td.page-number, .contents-table th:last-child { text-align: center; white-space: nowrap; }
+.contents-table a { color: #123c7a; }
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+th, td { border: 1px solid #cbd5e1; padding: 4pt 5pt; vertical-align: top; }
+th { background: #eaf5f8; color: #123c7a; }
+img { max-width: 100%; max-height: 230mm; }
+hr { border: 0; border-top: 1px solid #cbd5e1; margin: 14pt 0; }
+.pagebreak { break-before: page; page-break-before: always; height: 0; }
+#TOC, nav#TOC { page-break-after: always; }
+#TOC ul, nav#TOC ul { list-style: none; padding-left: 13pt; }
+#TOC > ul, nav#TOC > ul { padding-left: 0; }
+#TOC a::after, nav#TOC a::after { content: leader(".") target-counter(attr(href), page); color: #64748b; }
+
+/* Branded opening page, rendered as its own PDF page before the linked contents. */
+.cover-page {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: 210mm;
+  height: 297mm;
+  margin: 0;
+  padding: 22mm 22mm 18mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  color: #fff;
+  background: linear-gradient(145deg, #102d62 0%, #123c7a 48%, #087e9b 100%);
+  break-after: page;
+  page-break-after: always;
+}
+.cover-page::before,
+.cover-page::after {
+  content: "";
+  position: absolute;
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.cover-page::before { width: 175mm; height: 175mm; right: -72mm; top: 20mm; }
+.cover-page::after { width: 120mm; height: 120mm; right: -43mm; top: 48mm; }
+.cover-brand, .cover-title-block, .cover-footer { position: relative; z-index: 1; }
+.cover-brand { display: flex; align-items: center; gap: 11pt; }
+.cover-logo {
+  display: block;
+  width: 48pt;
+  height: 48pt;
+  object-fit: contain;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 2pt 5pt rgb(0 0 0 / 22%));
+}
+.cover-brand-name { color: #d9e8f6; font-size: 9pt; line-height: 1.45; letter-spacing: .25pt; }
+.cover-brand-name strong { color: #fff; font-size: 11pt; }
+.cover-title-block { margin: auto 0; padding: 20mm 0 13mm; }
+.cover-eyebrow {
+  color: #71e3e1; font-size: 9pt; font-weight: 700; letter-spacing: 2pt;
+  text-transform: uppercase; margin: 0 0 17pt;
+}
+.cover-title-block h1 {
+  max-width: 145mm; margin: 0; padding: 0; border: 0; color: #fff;
+  font-size: 35pt; line-height: 1.13; letter-spacing: -.8pt;
+}
+.cover-title-block h1 span { color: #a9eef0; font-size: 29pt; }
+.cover-rule { width: 48mm; height: 3pt; margin: 22pt 0 16pt; background: #36d1d7; }
+.cover-subtitle { color: #e2eef8; font-size: 13pt; line-height: 1.6; margin: 0; }
+.cover-footer {
+  display: flex; justify-content: space-between; gap: 12pt; align-items: center;
+  border-top: 1px solid rgb(255 255 255 / 30%); padding-top: 11pt;
+  color: #d9e8f6; font-size: 7pt; letter-spacing: .8pt; text-transform: uppercase;
+}
+.cover-footer span:last-child { color: #71e3e1; font-weight: 700; }
+
+@media screen {
+  body { max-width: 900px; margin: 32px auto; padding: 0 24px; }
+}

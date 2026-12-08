@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="760" height="330" fill="#f8f9fa"/>
+
+  <!-- Trigger buttons row -->
+  <g font-size="14">
+    <rect x="60" y="16" width="150" height="34" rx="17" fill="#06BBCC"/>
+    <text x="80" y="38" fill="#ffffff" font-weight="700">📅 Calendar view</text>
+    <rect x="222" y="16" width="190" height="34" rx="17" fill="#06BBCC" stroke="#02869a" stroke-width="2"/>
+    <text x="244" y="38" fill="#ffffff" font-weight="700">🔔 Subscribe to events</text>
+    <text x="244" y="28" font-size="10" fill="#ffffff" opacity="0"></text>
+  </g>
+
+  <!-- Popover card -->
+  <rect x="60" y="64" width="640" height="224" rx="14" fill="#ffffff" stroke="#8fdde4"/>
+  <text x="84" y="96" font-size="16" font-weight="800" fill="#212529">Add the club calendar to your device</text>
+
+  <!-- Feed URL block -->
+  <rect x="84" y="112" width="592" height="34" rx="8" fill="#f8f9fa" stroke="#e9ecef"/>
+  <text x="94" y="134" font-size="13" fill="#495057" font-family="Consolas, monospace">https://ndubcc.pages.dev/api/public/events/calendar.ics</text>
+
+  <!-- Action buttons -->
+  <g font-size="13">
+    <rect x="84" y="158" width="110" height="34" rx="8" fill="#06BBCC"/>
+    <text x="104" y="180" fill="#ffffff" font-weight="700">Copy link</text>
+    <rect x="204" y="158" width="150" height="34" rx="8" fill="#ffffff" stroke="#6c757d"/>
+    <text x="220" y="180" fill="#6c757d">Download .ics</text>
+  </g>
+
+  <!-- Help copy -->
+  <text x="84" y="216" font-size="13" fill="#6c757d">Works with Google Calendar, Apple Calendar and Outlook —</text>
+  <text x="84" y="234" font-size="13" fill="#6c757d">events refresh automatically (apps poll up to once per day).</text>
+  <text x="84" y="262" font-size="12" fill="#adb5bd">Tip: the same two buttons appear on every event detail page —</text>
+  <text x="84" y="278" font-size="12" fill="#adb5bd">"Add to my calendar" exports that single event as an .ics file.</text>
+</svg>
