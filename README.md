@@ -1,27 +1,65 @@
 <div align="center">
-   
-![OG-Image](assets/og-image.jpg)
+
+![Folder Lens social preview](assets/og-image.jpg)
 
 **Open a local folder. See your project clearly.**
 
-A single-file, no-build visualizer for CSS, JavaScript, shell scripts, SQL, JSON, Markdown, and PDFs.
+A single HTML file that turns any folder on your disk into a dark, interactive project browser for CSS, JavaScript, shell scripts, SQL, JSON, Markdown, and PDFs. No build step, no backend, nothing uploaded.
 
 ![Single file](https://img.shields.io/badge/build-none-2ea44f)
 ![No backend](https://img.shields.io/badge/backend-none-0ea5e9)
 ![Local only](https://img.shields.io/badge/files-stay%20local-8b5cf6)
 
-[Features](#features) · [Quick start](#quick-start) · [GitHub Pages](#host-on-github-pages) · [Browser support](#browser-support-and-notes)
+**[Open the hosted app →](https://folder-lens.pages.dev/)** · [Daily workflow](#using-the-hosted-app-for-daily-work) · [Features](#features) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
 
 </div>
 
-
-
 ---
 
-Folder Lens turns a folder on your computer into a dark, interactive project browser. Pick a folder, choose a supported file, and get a purpose-built preview instead of a wall of text. Nothing is uploaded, there is no backend, and the whole application lives in [`index.html`](index.html).
+Folder Lens is a static web app for looking at a project without opening an editor. Pick a folder, click a file, and get a purpose-built view: a CSS token palette, a JavaScript call graph, SQL tables, a JSON tree, rendered Markdown, or page-by-page PDF pages. Files are read directly by your browser — there is no upload endpoint, account, analytics, or server-side processing.
 
-> [!TIP]
-> Want to try it right away? Open the app, click **Open Folder**, and select any of your folder.
+The repository is deliberately small: [`index.html`](index.html) contains the entire application (markup, styles, and logic), and [`assets/`](assets) holds the favicons, web app manifest, and social preview images used by the page and its metadata.
+
+## Using the hosted app for daily work
+
+The live deployment is the easiest way to use Folder Lens every day — nothing to install, and it works in the browser you already have open.
+
+**Live URL: <https://folder-lens.pages.dev/>**
+
+### First-time setup (one minute)
+
+1. Open <https://folder-lens.pages.dev/> in **desktop Chrome or Edge** (other Chromium browsers usually work too).
+2. Click **Open Folder** and select your project root, or drag a folder onto the page.
+3. Approve the browser's folder-access prompt. Folder Lens scans nested folders and remembers the handle plus a snapshot of the tree.
+
+That's it. On later visits it restores the last folder and file from IndexedDB, so you land back where you left off.
+
+### A typical working session
+
+1. Open the app and pick the project you are working on (or just refresh the page if it was already open).
+2. Use the sidebar tree to navigate, or press <kbd>/</kbd> and type to filter files by name.
+3. Switch between **Visual Preview** and **Raw Source Code** in the toolbar. In JavaScript and shell graphs, click a node to inspect that function's callers, callees, and source.
+4. Edit a text file in **Raw Source Code** and press <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> (or **Save**) to write the change straight back to disk.
+5. After pulling a branch, generating files, or editing outside the browser, click **Refresh** to rescan the folder — new and renamed files appear without reloading the page.
+6. Use **Export HTML** to hand someone a standalone snapshot of the current text preview.
+
+### Make it part of your desktop
+
+- **Bookmark it** or pin the tab for one-click access.
+- **Pin it as a shortcut:** Chrome/Edge can install the page as an app window (via the address bar install icon or *Menu → Cast, save, and share → Install page as app*), and other browsers can create a desktop shortcut. A manifest with icons is included, so an installed window uses the Folder Lens icon.
+- **Switch projects deliberately:** use **Close** before opening a different folder. Saved session state is per origin and shared by open tabs, so several tabs pointing at different projects can overwrite each other's restore state.
+
+### Habits that avoid surprises
+
+- Browsers cannot reopen a folder silently after a full restart. Folder Lens restores the cached snapshot and shows **Refresh**; one click re-requests access and rescans.
+- Changes made outside the browser (git checkout, a build, another editor) are not watched live — press **Refresh**.
+- The file tree lists supported files only: `.css`, `.js`, `.sh`, `.bash`, `.sql`, `.json`, `.md`, `.pdf`. `node_modules`, `.git`, and `vendor` are skipped. Images, office documents, and source files in other languages will not appear.
+- Editing through the browser writes real files. There is no undo beyond your editor's or VCS's history, so commit or stash before bulk edits.
+- On a phone or tablet you can still open files for a quick look (via the file picker), but saving back to disk and folder-wide access are desktop-only.
+
+### Privacy at work
+
+Everything happens on your machine: a folder is read through the File System Access API and never transmitted. That makes the hosted URL safe for private, client, and internal code. Your folder snapshots and preferences live in your browser's IndexedDB/localStorage for that origin, not on the web. **Close** or clearing site data removes them.
 
 ## Features
 
@@ -37,130 +75,90 @@ Folder Lens turns a folder on your computer into a dark, interactive project bro
 | **Markdown** | GitHub-flavored rendering with headings, tables, task lists, quotes, and syntax-highlighted code |
 | **PDF** | Page-by-page canvas rendering with zoom, fit-to-width, page labels, and lazy loading |
 
-Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript and shell graphs.
+Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript and shell graphs. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
 
 ### A real folder browser
 
-- Opens local folders with the File System Access API.
-- Scans nested folders recursively and builds an expandable file tree.
-- Skips `node_modules`, `.git`, and `vendor` automatically.
-- Filters the file tree as you type.
+- Opens local folders with the File System Access API, with a folder-upload/`webkitdirectory` fallback elsewhere.
+- Scans nested folders recursively, skipping `node_modules`, `.git`, and `vendor`.
+- Filters the tree as you type and shows file counts and total size.
 - Drag and drop a folder anywhere on the page.
-- Resizable sidebar with pointer, keyboard, and double-click-to-reset support.
-- Remembers your open folder, selected file, expanded directories, active view, and sidebar width across refreshes.
-- **Refresh** rescans the open folder so newly added files appear.
-- **Close** clears the current folder session.
+- Resizable sidebar via pointer, keyboard arrows, or double-click to reset; a drawer on mobile.
+- Remembers the open folder, selected file, expanded directories, active view, and sidebar width across refreshes.
+- **Refresh** rescans the folder; **Close** clears the session.
 
 ### Preview and edit
 
-- Switch between **Visual Preview** and **Raw Source Code**.
-- Raw source includes syntax highlighting and synchronized line numbers.
-- Edit text files directly in the browser with live line and byte counts.
-- **Save** writes through the local folder handle where supported; fallback sessions download an edited copy.
-- Copy the source, or cancel an edit without saving.
-- **Export HTML** downloads the current text preview as a standalone, self-contained HTML snapshot.
-- Lightweight entrance animations, hover states, status pulses, and reduced-motion support.
-- Responsive layout for narrow screens and mobile.
+- Toggle between **Visual Preview** and **Raw Source Code**, with syntax highlighting and synchronized line numbers in raw mode.
+- Edit text files inline with live line and byte counts; **Save**, **Copy**, or **Cancel** from the icon toolbar.
+- **Save** writes through the folder handle where supported; fallback sessions download an edited copy instead.
+- **Export HTML** downloads the current text preview as a self-contained page (not available for PDFs).
+- Progress modal reports real scan and parse stages, with reduced-motion support and a responsive layout down to phone widths.
 
-JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
-
-## Quick start
+## Run it locally
 
 No install, package manager, or build step is required.
 
-1. Clone or download this repository.
-2. Serve the folder over HTTP (or localhost):
+```bash
+git clone https://github.com/Istiaq-Alam/Draft-Repo.git
+cd Draft-Repo
+python3 -m http.server 8080
+```
 
-   ```bash
-   python3 -m http.server 8080
-   ```
+Open <http://localhost:8080>, then click **Open Folder** or drag a folder in. Serving over `localhost` (or HTTPS) gives the most reliable folder picker and persistence; opening `index.html` directly as a `file://` URL falls back to limited behavior in some browsers.
 
-3. Open <http://localhost:8080>.
-4. Click **Open Folder**, or drag a folder onto the page.
+To try a preview mode, point the picker at any folder containing supported files — this repository's `assets/` folder, a project of yours, or a scratch folder with a test `.css`/`.json`/`.md` file.
 
-To explore the built-in examples, select the `cont/` folder from the picker. It contains a JavaScript call graph, CSS theme, nested JSON, two-page PDF, Markdown notes, a SQL dump, and shell scripts.
+## Hosting and deployment
 
-> You can also open `index.html` directly, but serving it over `localhost` or HTTPS gives the most reliable folder-picker and persistence behavior.
+The canonical deployment is **Cloudflare Pages** at <https://folder-lens.pages.dev/>. Cloudflare Pages serves the repository as-is: no build command, no output directory, no environment variables. Pushing to `main` redeploys the site, and the page's canonical URL, Open Graph, Twitter Card, and JSON-LD metadata all point at that origin.
 
-## Host on GitHub Pages
-
-Folder Lens is a static page, so GitHub Pages is enough. You do not need a backend, build action, or database.
+Static hosts such as GitHub Pages, Netlify, or Vercel work the same way:
 
 1. Push this repository to GitHub.
-2. Open **Settings → Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**.
-4. Select the `main` branch and the **`/ (root)`** folder, then save.
-5. Open `https://<username>.github.io/<repository>/`.
+2. Create a static site (GitHub: **Settings → Pages → Deploy from a branch → `main` → `/ (root)`**).
+3. Open the resulting HTTPS URL.
 
-GitHub Pages serves the app over HTTPS, which is required for local folder access. When you click **Open Folder**, the browser reads the folder from your computer. **The folder is not uploaded to GitHub or any server.**
+Two deployment notes:
 
-### Notes for a GitHub Pages deployment
+- If you host under a different domain, update the canonical URL and the absolute `og:image`/`twitter:image` URLs in `index.html`, or social previews will point at the old origin.
+- Browser storage is scoped to the origin, not the path. Multiple copies of Folder Lens on the same host share saved folder state.
 
-- Use **desktop Chrome or Edge** for the full folder-picker and save-to-disk experience.
-- Browsers require a click and an explicit permission grant before a page can read a folder.
-- A page cannot silently open a folder on load. The first visit always needs **Open Folder**.
-- Browser storage is scoped to the whole `username.github.io` origin, not the repository path. If you host multiple unrelated copies of Folder Lens under the same account, they share saved browser state. Use a separate custom domain or clear the folder before switching if that matters.
+## Keyboard and interaction tips
 
-## Browser support and notes
+| Action | Shortcut |
+| --- | --- |
+| Filter files | <kbd>/</kbd> (when not typing in a field) |
+| Save an edit | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> |
+| Cancel an edit / close the mobile drawer | <kbd>Esc</kbd> |
+| Resize the sidebar | Drag the divider, or focus it and use <kbd>←</kbd>/<kbd>→</kbd> |
+| Reset sidebar width | Double-click the divider (or <kbd>Home</kbd> while focused) |
+| Inspect a function | Click a node in a JavaScript or shell graph |
+
+## Browser support and permissions
 
 | Environment | Open a local folder | Save back to the file | Notes |
 | --- | --- | --- | --- |
 | **Desktop Chrome / Edge** | Native folder picker | Yes | Recommended; full feature set |
 | **Other Chromium desktop browsers** | Native folder picker | Usually | Depends on File System Access API support |
-| **Firefox / Safari desktop** | Folder upload fallback | No, downloads an edited copy | Previewing and exporting still work |
-| **Mobile browsers** | Limited | No | A desktop browser is recommended for local folders |
+| **Firefox / Safari desktop** | Folder/file picker fallback | No, downloads an edited copy | Previewing and exporting still work |
+| **Mobile browsers** | File picker fallback | No | Fine for a quick preview; use desktop for editing |
 
-### Permissions and persistence
+- Folder access requires a secure context (HTTPS or `localhost`) and an explicit user gesture; a page cannot open a folder on load.
+- The folder handle and a snapshot are stored in IndexedDB (database `folder-lens`); the sidebar width lives in localStorage. Both can be cleared by the browser or by using **Close**.
 
-- Full folder access uses the **File System Access API** and requires a secure context: HTTPS or `localhost`.
-- The app stores the folder handle and a local snapshot in **IndexedDB** so a refresh can restore your session.
-- Browsers may require permission again after a restart. Folder Lens then restores the cached snapshot and shows the **Refresh** button to re-request access. Browsers do not allow a page to reauthorize folder access without user interaction.
-- In the folder-upload fallback, the page has only the files selected at that moment. It cannot see files added later, so reopen the folder to refresh the listing.
-- **Close** clears the saved folder session.
+## Dependencies and connectivity
 
-### Local-first privacy
+The app is one HTML file, but several renderers are fetched from [jsDelivr](https://www.jsdelivr.com/) the first time they are needed, then cached by the browser:
 
-- Files are read directly in your browser. There is no upload endpoint, account, analytics, or server-side processing.
-- Edited content is written only when you click **Save**.
-- Folder snapshots and UI preferences stay in your browser storage.
+- [Acorn](https://github.com/acornjs/acorn) — JavaScript parsing for the call graph
+- [Mermaid](https://mermaid.js.org/) — graph rendering
+- [marked](https://marked.js.org/) — Markdown
+- [highlight.js](https://highlightjs.org/) — syntax highlighting
+- [PDF.js](https://mozilla.github.io/pdf.js/) — PDF rendering (`pdfjs-dist@3.11.174`)
 
-### Dependencies and connectivity
+An internet connection is needed until those libraries are cached. There is no library installation or build step, and no library receives your file contents beyond what is rendered locally.
 
-The app itself is one HTML file, but several rendering libraries load on demand from jsDelivr:
+## Contributing
 
-- [PDF.js](https://mozilla.github.io/pdf.js/) for PDF pages
-- [Mermaid](https://mermaid.js.org/) for function graphs
-- [marked](https://marked.js.org/) for Markdown
-- [highlight.js](https://highlightjs.org/) for syntax highlighting
-- [Acorn](https://github.com/acornjs/acorn) for JavaScript parsing
-
-An internet connection is needed the first time one of these renderers is used. No library installation or build step is required.
-
-Standalone HTML export is available for text-based previews. It is intentionally unavailable for PDFs because a PDF is a binary document rather than an HTML preview.
-
-## Project structure
-
-```text
-.
-├── index.html      # The complete Folder Lens application
-├── cont/           # Sample folder for trying every preview mode
-│   ├── app.js
-│   ├── theme.css
-│   ├── data.json
-│   ├── sample.pdf
-│   ├── deploy.sh
-│   └── backup.bash
-└── README.md
-```
-
-## Keyboard and interaction tips
-
-- Drag the divider beside the sidebar to resize it; double-click to reset.
-- Use the left/right arrow keys on the divider for keyboard resizing.
-- Click a JavaScript or shell graph node to inspect its function.
-- In Raw Source Code, use **Save**, **Copy**, or **Cancel** from the icon toolbar.
-- Press **Escape** to cancel an active edit or close the mobile sidebar.
-
----
-
-Built as a single HTML file, with no framework, bundler, or backend. Ideas and fixes are welcome through issues and pull requests.
+Issues and pull requests are welcome. Keep changes inside `index.html` plus the static files in `assets/` where possible — the project intentionally has no framework, bundler, or build pipeline.
