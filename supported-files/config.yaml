@@ -1,0 +1,16 @@
+app: folder-lens
+version: 1.2.0
+server:
+  host: 127.0.0.1
+  port: 8080
+  tls: false
+preview:
+  formats:
+    - css
+    - javascript
+    - cpp
+    - java
+    - ruby
+    - csv
+  maxRows: 1000
+  highlight: true

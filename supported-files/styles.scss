@@ -1,0 +1,25 @@
+$accent: #0ea5e9;
+$surface: #0a0c10;
+
+@mixin card-surface($radius: 12px) {
+  background: $surface;
+  border: 1px solid rgba($accent, 0.25);
+  border-radius: $radius;
+}
+
+.panel {
+  @include card-surface;
+
+  &__title {
+    color: $accent;
+    font-weight: 700;
+  }
+
+  &:hover {
+    border-color: $accent;
+  }
+}
+
+@media (max-width: 600px) {
+  .panel { border-radius: 8px; }
+}

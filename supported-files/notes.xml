@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<catalog xmlns:meta="https://example.com/meta">
+  <book id="bk-101" available="true">
+    <title>Clean Code</title>
+    <author>Robert C. Martin</author>
+    <meta:isbn>978-0132350884</meta:isbn>
+    <price currency="USD">42.99</price>
+    <description><![CDATA[A handbook of agile software craftsmanship.]]></description>
+  </book>
+  <book id="bk-102" available="false">
+    <title>The Pragmatic Programmer</title>
+    <author>Andrew Hunt &amp; David Thomas</author>
+    <meta:isbn>978-0201616224</meta:isbn>
+    <price currency="USD">39.99</price>
+  </book>
+</catalog>

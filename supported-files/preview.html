@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markup preview</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0a0c10; color: #e7edf5; }
+    main { max-width: 640px; margin: 60px auto; padding: 0 20px; }
+    .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #0ea5e933; color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="pill">HTML preview</span>
+    <h1>Folder Lens markup sample</h1>
+    <p>This file exists so the generic code preview has real HTML &amp; inline CSS to highlight.</p>
+    <button id="greet" type="button">Say hello</button>
+    <p id="out"></p>
+  </main>
+  <script>
+    document.getElementById('greet').addEventListener('click', function () {
+      document.getElementById('out').textContent = 'Hello from inline JavaScript';
+    });
+  </script>
+</body>
+</html>
