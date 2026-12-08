@@ -568,6 +568,7 @@
     background-size:22px 22px;
   }
   .graph-viewport.grabbing{cursor:grabbing}
+  .shell-viewport{height:min(46vh,430px)}
   .graph-stage{position:absolute;left:0;top:0;transform-origin:0 0;padding:24px;will-change:transform}
   .graph-stage svg{max-width:none!important;height:auto;display:block}
   .graph-stage .node{cursor:pointer}
@@ -634,16 +635,16 @@
   .sql-insert-head .stmt{font-family:var(--mono);font-size:11px;color:#7fe9c3}
   .sql-insert-head .stmt b{color:#b5f7da;font-weight:600}
   .sql-insert-head .rows{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--dim);white-space:nowrap}
-  .table-scroll{overflow:auto;max-height:380px}
-  table.data{border-collapse:separate;border-spacing:0;width:100%;font-family:var(--mono);font-size:10.5px}
+  .table-scroll{overflow:auto;max-height:420px}
+  table.data{border-collapse:separate;border-spacing:0;width:100%;font-family:var(--mono);font-size:11px}
   table.data th{
     position:sticky;top:0;z-index:2;background:#131a21;color:#93c5fd;font-weight:600;text-align:left;
-    padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;font-size:10px;letter-spacing:.3px;
+    padding:5px 8px;border-bottom:1px solid var(--border);white-space:nowrap;font-size:9.5px;letter-spacing:.2px;line-height:1.3;
   }
-  table.data td{padding:6px 10px;border-bottom:1px solid #1c232c;color:#d9d9df;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top}
+  table.data td{padding:3px 8px;border-bottom:1px solid #1c232c;color:#d9d9df;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;line-height:1.35}
   table.data tr:nth-child(even) td{background:#ffffff03}
   table.data tr:hover td{background:#0ea5e914}
-  table.data td.idx{color:var(--faint);width:34px;text-align:right}
+  table.data td.idx{color:var(--faint);width:28px;text-align:right;font-size:9px}
   .sql-null{color:var(--dim);font-style:italic}
   .sql-num{color:#fbbf24}
   .sql-str{color:#86efac}
@@ -723,8 +724,8 @@
   .markdown-body pre{background:#080b0e;border:1px solid #262c34;border-radius:10px;padding:14px 16px;overflow:auto;margin:0 0 1.2em;line-height:1.6}
   .markdown-body pre code{background:transparent!important;padding:0!important;border:0!important;font-size:12.5px;color:#e4e4e7}
   .markdown-body pre code.hljs{background:transparent!important}
-  .markdown-body table{border-collapse:collapse;width:100%;margin:0 0 1.2em;font-size:13px;display:block;overflow:auto}
-  .markdown-body table th,.markdown-body table td{border:1px solid #2a3038;padding:7px 11px;text-align:left}
+  .markdown-body table{border-collapse:collapse;width:100%;margin:0 0 1.2em;font-size:12px;display:block;overflow:auto;line-height:1.4}
+  .markdown-body table th,.markdown-body table td{border:1px solid #2a3038;padding:3px 8px;text-align:left}
   .markdown-body table th{background:#151a21;color:#f4f4f5;font-weight:600}
   .markdown-body table tr:nth-child(even) td{background:#ffffff02}
   .markdown-body img{max-width:100%;border-radius:8px;border:1px solid #272c34}
@@ -801,6 +802,121 @@
   .shell-cmd b{color:#8fe0ff;font-weight:600}
   .shell-cmd span{color:var(--dim);font-size:9.5px}
 
+  /* ---------- Generic language graph / build / XML / SQL / SCSS ---------- */
+  button.call-fn{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;display:block}
+  button.call-fn.active-fn{border-color:#38bdf8;background:#0b1a24;box-shadow:0 0 0 1px #38bdf844}
+
+  .build-box{overflow:hidden;background:#0b0f14;border:1px solid var(--border);border-radius:12px}
+  .build-box-head,.sql-term-bar{display:flex;align-items:center;gap:9px;padding:8px 12px;background:#10161d;border-bottom:1px solid var(--border-soft);font-family:var(--mono);font-size:10.5px;color:var(--muted);flex-wrap:wrap}
+  .build-dots{display:inline-flex;gap:5px;flex:0 0 auto}
+  .build-dots i{width:8px;height:8px;border-radius:50%;background:#334155;display:block}
+  .build-dots i:nth-child(1){background:#f87171}
+  .build-dots i:nth-child(2){background:#fbbf24}
+  .build-dots i:nth-child(3){background:#34d399}
+  .build-stage{padding:14px}
+  .build-stage-head{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:#dbeafe;margin-bottom:10px}
+  .build-tag{font-size:8.5px;letter-spacing:.5px;text-transform:uppercase;color:#93c5fd;border:1px solid #1d4ed8;background:#1e3a8a44;padding:2px 5px;border-radius:4px}
+  .build-count{margin-left:auto;color:var(--dim);font-size:9.5px}
+  .build-stack{display:flex;flex-direction:column;gap:8px}
+  .build-layer{background:linear-gradient(180deg,#111923,#0d141b);border:1px solid #26333f;border-radius:10px;padding:9px 11px;margin-left:calc(var(--layer, 0) * 3px);box-shadow:inset 3px 0 0 #1d4ed8, 0 6px 14px #00000026;transition:transform .15s,border-color .15s}
+  .build-layer:hover{transform:translateX(2px);border-color:#3b4e60}
+  .make-layer{box-shadow:inset 3px 0 0 #f59e0b, 0 6px 14px #00000026}
+  .build-layer-head{display:flex;align-items:center;gap:8px;margin-bottom:5px;font-family:var(--mono);font-size:10px;color:var(--dim)}
+  .build-kw{font-size:8.5px;font-weight:800;letter-spacing:.6px;color:#93c5fd;background:#1e3a8a44;border:1px solid #1d4ed8;padding:2px 5px;border-radius:4px;text-transform:uppercase}
+  .make-layer .build-kw{color:#fcd34d;background:#78350f44;border-color:#92400e}
+  .build-target{color:#fcd34d;font-weight:600;font-size:11.5px}
+  .build-deps{color:var(--dim);font-size:9.5px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+  .build-line{margin-left:auto;font-size:9px;color:var(--faint)}
+  .build-code{margin:0;font-family:var(--mono);font-size:11px;line-height:1.65;color:#d4d4d8;white-space:pre-wrap;word-break:break-word;background:#090d12;border:1px solid #1b2430;border-radius:7px;padding:8px 10px;max-height:220px;overflow:auto}
+  .build-empty{font-family:var(--mono);font-size:10px;color:var(--faint);padding:3px 0}
+  .build-vars{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px 0}
+  .build-var{font-family:var(--mono);font-size:10px;color:var(--muted);background:#10161d;border:1px solid #1f2a36;border-radius:6px;padding:4px 7px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .build-var b{color:#8fe0ff;font-weight:600}
+  .make-step{color:#a7f3d0}
+
+  /* SQL terminal */
+  .sql-db{margin-bottom:14px;overflow:hidden}
+  .sql-term{overflow:hidden;margin-bottom:0}
+  .sql-terms{display:flex;flex-direction:column;gap:14px}
+  .sql-term-title{color:#e2e8f0;font-weight:600}
+  .sql-term-meta{margin-left:auto;font-size:9.5px;color:var(--dim)}
+  .sql-term-body{padding:12px 14px;background:#080b10}
+  .sql-prompt{font-family:var(--mono);font-size:11px;color:#6ee7b7;padding:2px 0 8px}
+  .sql-prompt + .table-scroll{margin-bottom:12px}
+  .sql-prompt b{color:#fcd34d;font-weight:600}
+  .sql-table-list{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 2px}
+  .sql-db-table{font-family:var(--mono);font-size:10.5px;color:#bae6fd;background:#0c1a24;border:1px solid #1d637a;border-radius:5px;padding:3px 7px}
+  .sql-grid .sql-field{color:#93c5fd;font-family:var(--mono)}
+  .sql-grid .sql-type{color:#c4b5fd;font-family:var(--mono);font-size:10.5px}
+  .sql-grid .sql-default{color:var(--dim);font-family:var(--mono);font-size:10.5px}
+  .sql-grid .sql-extra{color:#8b9bb0;font-size:10px;font-family:var(--mono)}
+  .sql-data .sql-str{color:#a5d6ff}
+  .sql-empty-set{font-family:var(--mono);font-size:11px;color:var(--dim);padding:10px;border:1px dashed #22303f;border-radius:7px;background:#090d12}
+  .sql-more{font-family:var(--mono);font-size:10px;color:var(--dim);padding:7px 2px 0}
+
+  /* YAML table */
+  .yaml-card{overflow:hidden}
+  .yaml-table .yaml-key{color:#e2e8f0;font-family:var(--mono);white-space:nowrap}
+  .yaml-table .yaml-path{color:var(--faint);font-size:9.5px;max-width:240px}
+  .yaml-table .yaml-value{color:#a5d6ff}
+  .yaml-table .yaml-value.number{color:#fcd34d}
+  .yaml-table .yaml-value.boolean{color:#c4b5fd}
+  .yaml-table .yaml-value.null{color:var(--dim)}
+  .yaml-type{font-family:var(--mono);font-size:8.5px;letter-spacing:.3px;text-transform:uppercase;color:#94a3b8;border:1px solid #334155;background:#1e293b55;padding:2px 5px;border-radius:4px}
+
+  /* XML colored layout */
+  .xml-card{overflow:auto;max-height:calc(100vh - 200px)}
+  .xml-tree{padding:12px 10px;font-family:var(--mono);font-size:12px;line-height:1.75;white-space:pre}
+  .xml-line{padding:0 8px;border-radius:4px}
+  .xml-line:hover{background:#101822}
+  .xml-punc{color:#8b949e}
+  .xml-tag{color:#ff7b72}
+  .xml-attr{color:#d2a8ff}
+  .xml-str{color:#a5d6ff}
+  .xml-text{color:#c9d1d9}
+  .xml-comment{color:#8b949e;font-style:italic}
+  .xml-inline{padding-top:0;padding-bottom:0}
+
+  /* HTML sandboxed frame */
+  .html-frame{overflow:hidden;background:#0b0f14}
+  .html-frame-bar{display:flex;align-items:center;gap:9px;padding:8px 12px;background:#10161d;border-bottom:1px solid var(--border-soft);font-family:var(--mono);font-size:10.5px;color:var(--muted);flex-wrap:wrap}
+  .html-url{color:#dbeafe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50%}
+  .html-safe{font-size:8.5px;text-transform:uppercase;letter-spacing:.5px;color:#86efac;border:1px solid #166534;background:#052e1644;padding:2px 5px;border-radius:4px}
+  .html-frame-bar .pdf-tool{margin-left:auto}
+  .html-preview{display:block;width:100%;height:calc(100vh - 220px);min-height:380px;border:0;background:#fff}
+
+  /* SCSS nested tree */
+  .scss-card{padding:14px}
+  .scss-card .panel-title{padding:0 0 10px}
+  .scss-tree{display:flex;flex-direction:column;gap:7px}
+  .scss-node{margin-left:calc(var(--scss-depth, 0) * 18px);background:#0b1117;border:1px solid #1d2733;border-left:3px solid #be185d;border-radius:8px;padding:8px 10px}
+  .scss-node-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-family:var(--mono)}
+  .scss-brace{color:#f9a8d4}
+  .scss-node-head code{color:#fbcfe8;font-size:11.5px}
+  .scss-parent{color:var(--faint);font-size:9.5px;margin-left:auto}
+  .scss-decls{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+  .scss-decl{font-family:var(--mono);font-size:10px;color:#cbd5e1;background:#0f1720;border:1px solid #22303f;border-radius:5px;padding:3px 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .scss-decl b{color:#93c5fd;font-weight:500}
+  .scss-empty{font-size:9.5px;margin-top:6px}
+
+  /* Notebook */
+  .nb-sheet{padding:14px;background:#0b0f14;display:flex;flex-direction:column;gap:12px}
+  .nb-cell{display:flex;gap:0;border:1px solid #1c2734;border-radius:9px;overflow:hidden;background:#0d1218}
+  .nb-md{border-color:#243243}
+  .nb-gutter{flex:0 0 86px;padding:10px 8px;text-align:right;font-family:var(--mono);font-size:10px;color:#6ee7b7;background:#090e13;border-right:1px solid #1a2532}
+  .nb-lang{color:#f9a8d4;font-size:9px;text-transform:uppercase;letter-spacing:.5px}
+  .nb-body{flex:1;min-width:0;padding:10px 12px}
+  .nb-source{margin:0;font-family:var(--mono);font-size:12px;line-height:1.65;color:#d4d4d8;white-space:pre-wrap;word-break:break-word;max-height:460px;overflow:auto;tab-size:2}
+  .nb-source code{font-family:inherit}
+  .nb-outputs{margin-top:9px;border-top:1px dashed #1e2a37;padding-top:8px}
+  .nb-out-label{font-family:var(--mono);font-size:9px;color:#fbbf24;letter-spacing:.3px;margin-bottom:5px}
+  .nb-output-text,.nb-output-error{margin:0;font-family:var(--mono);font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;color:#cbd5e1;background:#090d12;border:1px solid #1b2430;border-radius:6px;padding:8px 10px}
+  .nb-output-error{color:#fca5a5;border-color:#5b1a1a;background:#150b0b}
+  .nb-output-image{display:block;max-width:100%;border-radius:6px;background:#fff;margin-bottom:6px}
+  .nb-output-html{overflow:auto;max-height:420px;background:#fff;color:#111;border-radius:6px;padding:10px}
+
+  .md-body{padding:0}
+
   /* ---------- Raw source ---------- */
   .raw-card{overflow:hidden;background:#0a0d11}
   .raw-head{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid var(--border);background:#10141a;flex-wrap:wrap}
@@ -830,6 +946,20 @@
     box-shadow:inset 0 0 0 1px transparent;transition:box-shadow .15s;
   }
   .raw-editor:focus{box-shadow:inset 0 0 0 1px #38bdf866}
+  /* Syntax-coloured editing: a highlighted layer sits beneath a transparent textarea. */
+  .edit-stack{position:relative;flex:1;min-width:0;min-height:calc(100vh - 160px);background:#0a0d11;overflow:hidden}
+  .edit-stack .raw-editor{
+    position:absolute;inset:0;width:100%;height:100%;min-height:0;resize:none;z-index:2;
+    background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:#7dd3fc;overflow:auto;
+  }
+  .edit-stack .raw-editor::selection{background:#2563eb66;-webkit-text-fill-color:transparent}
+  .edit-highlight{
+    position:absolute;inset:0;z-index:1;margin:0;overflow:hidden;pointer-events:none;
+    padding:14px 22px 24px 18px;background:#0a0d11;border:0;
+    font-family:var(--mono);font-size:12px;line-height:1.65;tab-size:2;white-space:pre;color:#e4e4e7;
+  }
+  .edit-highlight code{font-family:inherit}
+  .edit-highlight .hljs{background:transparent!important}
   .raw-scroll{display:flex;max-height:calc(100vh - 158px);overflow:auto;align-items:flex-start}
   .raw-gutter{
     position:sticky;left:0;z-index:2;flex:0 0 auto;padding:14px 10px 24px 14px;text-align:right;
@@ -856,17 +986,18 @@
   .code-note b,.page-foot-note b{color:var(--muted);font-weight:700}
   .csv-card{overflow:hidden}
   .csv-scroll{overflow:auto;max-height:calc(100vh - 190px)}
-  .csv-table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:11.5px}
+  .csv-table{border-collapse:collapse;width:100%;table-layout:fixed;font-family:var(--mono);font-size:11.5px;line-height:1.4}
   .csv-table th,.csv-table td{
-    padding:7px 12px;border-bottom:1px solid #171c23;border-right:1px solid #14191f;
-    text-align:left;white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis;
+    padding:4px 11px;border-bottom:1px solid #171c23;border-right:1px solid #14191f;
+    text-align:left;white-space:nowrap;max-width:230px;overflow:hidden;text-overflow:ellipsis;
   }
   .csv-table th{
     position:sticky;top:0;z-index:2;background:#131920;color:#d7dee8;
-    font-weight:700;letter-spacing:.2px;
+    font-weight:700;letter-spacing:.2px;font-size:10.5px;padding:6px 11px;
   }
   .csv-table td{color:#b7c0cc}
-  .csv-table td.num{text-align:right;color:#8ecdf7}
+  .csv-table td.num,.csv-table th.num{text-align:right}
+  .csv-table td.num{color:#8ecdf7}
   .csv-table tbody tr:nth-child(even){background:#0b0f14}
   .csv-table tbody tr:hover{background:#101a24}
 
@@ -1015,7 +1146,7 @@
 </div>
 
 <input type="file" id="fallback-input" webkitdirectory directory multiple hidden />
-<div class="drop-hint" aria-hidden="true"><b>Drop a folder</b><span>C · C++ · Java · Ruby · XML · CSV · JSON · PDF</span></div>
+<div class="drop-hint" aria-hidden="true"><b>Drop a folder or a file</b><span>Preview it instantly — C · C++ · Java · Ruby · XML · CSV · JSON · PDF</span></div>
 <div class="overlay indeterminate" id="overlay" role="status" aria-live="polite">
   <div class="loader-box">
     <div class="loader-head">
@@ -1071,23 +1202,23 @@
     tsv: lang('TSV', 'Tab-separated values', null, 'data', 'csv'),
 
     /* --- General-purpose languages --- */
-    c: lang('C', 'C source', 'c', 'sys'),
+    c: lang('C', 'C source', 'c', 'sys', 'graph'),
     h: lang('H', 'C/C++ header', 'c', 'sys'),
-    cpp: lang('C++', 'C++ source', 'cpp', 'sys'),
-    cc: lang('C++', 'C++ source', 'cpp', 'sys'),
-    cxx: lang('C++', 'C++ source', 'cpp', 'sys'),
+    cpp: lang('C++', 'C++ source', 'cpp', 'sys', 'graph'),
+    cc: lang('C++', 'C++ source', 'cpp', 'sys', 'graph'),
+    cxx: lang('C++', 'C++ source', 'cpp', 'sys', 'graph'),
     hpp: lang('HPP', 'C++ header', 'cpp', 'sys'),
     hh: lang('HH', 'C++ header', 'cpp', 'sys'),
     hxx: lang('HXX', 'C++ header', 'cpp', 'sys'),
     cs: lang('C#', 'C# source', 'csharp', 'sys'),
-    java: lang('JAVA', 'Java source', 'java', 'sys'),
+    java: lang('JAVA', 'Java source', 'java', 'sys', 'graph'),
     kt: lang('KT', 'Kotlin source', 'kotlin', 'sys'),
     kts: lang('KTS', 'Kotlin script', 'kotlin', 'sys'),
     scala: lang('SCALA', 'Scala source', 'scala', 'sys'),
     groovy: lang('GRVY', 'Groovy source', 'groovy', 'sys'),
     gradle: lang('GRDL', 'Gradle build script', 'groovy', 'sys'),
-    go: lang('GO', 'Go source', 'go', 'sys'),
-    rs: lang('RS', 'Rust source', 'rust', 'sys'),
+    go: lang('GO', 'Go source', 'go', 'sys', 'graph'),
+    rs: lang('RS', 'Rust source', 'rust', 'sys', 'graph'),
     swift: lang('SWIFT', 'Swift source', 'swift', 'sys'),
     m: lang('M', 'Objective-C source', 'objectivec', 'sys'),
     mm: lang('MM', 'Objective-C++ source', 'objectivec', 'sys'),
@@ -1104,9 +1235,9 @@
     clj: lang('CLJ', 'Clojure source', 'clojure', 'sys'),
     cljs: lang('CLJS', 'ClojureScript', 'clojure', 'sys'),
     php: lang('PHP', 'PHP source', 'php', 'sys'),
-    rb: lang('RB', 'Ruby source', 'ruby', 'sys'),
-    py: lang('PY', 'Python source', 'python', 'sys'),
-    pyw: lang('PYW', 'Python source', 'python', 'sys'),
+    rb: lang('RB', 'Ruby source', 'ruby', 'sys', 'graph'),
+    py: lang('PY', 'Python source', 'python', 'sys', 'graph'),
+    pyw: lang('PYW', 'Python source', 'python', 'sys', 'graph'),
     nim: lang('NIM', 'Nim source', 'nim', 'sys'),
     zig: lang('ZIG', 'Zig source', 'zig', 'sys'),
     asm: lang('ASM', 'Assembly', 'x86asm', 'sys'),
@@ -1119,10 +1250,10 @@
     tex: lang('TEX', 'LaTeX source', 'latex', 'sys'),
 
     /* --- Markup, templates, styles --- */
-    html: lang('HTML', 'HTML document', 'xml', 'markup'),
-    htm: lang('HTM', 'HTML document', 'xml', 'markup'),
+    html: lang('HTML', 'HTML document', 'xml', 'markup', 'html'),
+    htm: lang('HTM', 'HTML document', 'xml', 'markup', 'html'),
     xhtml: lang('XHTML', 'XHTML document', 'xml', 'markup'),
-    xml: lang('XML', 'XML document', 'xml', 'markup'),
+    xml: lang('XML', 'XML document', 'xml', 'markup', 'xml'),
     svg: lang('SVG', 'SVG image', 'xml', 'markup'),
     xsl: lang('XSL', 'XSL stylesheet', 'xml', 'markup'),
     xslt: lang('XSLT', 'XSLT stylesheet', 'xml', 'markup'),
@@ -1134,16 +1265,16 @@
     ejs: lang('EJS', 'EJS template', 'xml', 'markup'),
     pug: lang('PUG', 'Pug template', 'pug', 'markup'),
     twig: lang('TWIG', 'Twig template', 'twig', 'markup'),
-    scss: lang('SCSS', 'Sass (SCSS)', 'scss', 'style'),
-    sass: lang('SASS', 'Sass', 'scss', 'style'),
+    scss: lang('SCSS', 'Sass (SCSS)', 'scss', 'style', 'scss'),
+    sass: lang('SASS', 'Sass', 'scss', 'style', 'scss'),
     less: lang('LESS', 'Less', 'less', 'style'),
     styl: lang('STYL', 'Stylus', 'stylus', 'style'),
 
     /* --- Data, config, docs --- */
     jsonc: lang('JSONC', 'JSON with comments', 'json', 'json'),
     json5: lang('JSON5', 'JSON5 data', 'json', 'json'),
-    yaml: lang('YAML', 'YAML config', 'yaml', 'data'),
-    yml: lang('YML', 'YAML config', 'yaml', 'data'),
+    yaml: lang('YAML', 'YAML config', 'yaml', 'data', 'yaml'),
+    yml: lang('YML', 'YAML config', 'yaml', 'data', 'yaml'),
     toml: lang('TOML', 'TOML config', 'ini', 'data'),
     ini: lang('INI', 'INI config', 'ini', 'data'),
     cfg: lang('CFG', 'Config file', 'ini', 'data'),
@@ -1157,12 +1288,13 @@
     gql: lang('GQL', 'GraphQL schema', 'graphql', 'data'),
     proto: lang('PROTO', 'Protocol Buffers', 'protobuf', 'data'),
     mdx: lang('MDX', 'MDX document', 'markdown', 'md', 'md'),
+    ipynb: lang('IPYNB', 'Jupyter Notebook', 'json', 'data', 'notebook'),
 
     /* --- Extensionless build files (see SPECIAL_NAMES) --- */
-    makefile: lang('MAKE', 'Makefile', 'makefile', 'script'),
-    dockerfile: lang('DOCK', 'Dockerfile', 'dockerfile', 'script'),
+    makefile: lang('MAKE', 'Makefile', 'makefile', 'script', 'make'),
+    dockerfile: lang('DOCK', 'Dockerfile', 'dockerfile', 'script', 'docker'),
     cmake: lang('CMAKE', 'CMake build script', 'cmake', 'script'),
-    mk: lang('MK', 'Makefile include', 'makefile', 'script')
+    mk: lang('MK', 'Makefile include', 'makefile', 'script', 'make')
   };
   const SUPPORTED = Object.keys(EXT_META);
   const SUPPORTED_SET = new Set(SUPPORTED);
@@ -2293,6 +2425,20 @@
       await renderMarkdown(text, file, seq);
     } else if (meta.kind === 'pdf') {
       await renderPdf(state.activeData, file, seq);
+    } else if (meta.kind === 'graph') {
+      await renderCodeGraph(text, file, seq);
+    } else if (meta.kind === 'yaml') {
+      els.content.innerHTML = renderYaml(text, file);
+    } else if (meta.kind === 'docker' || meta.kind === 'make') {
+      els.content.innerHTML = renderBuildFile(text, file, meta.kind);
+    } else if (meta.kind === 'xml') {
+      els.content.innerHTML = renderXml(text, file);
+    } else if (meta.kind === 'html') {
+      renderHtmlPreview(text, file);
+    } else if (meta.kind === 'scss') {
+      els.content.innerHTML = renderScss(text, file);
+    } else if (meta.kind === 'notebook') {
+      await renderNotebook(text, file, seq);
     } else if (meta.kind === 'csv') {
       els.content.innerHTML = renderCsv(text, file);
     } else {
@@ -2357,7 +2503,10 @@
         (editing
           ? '<div class="raw-edit-wrap">' +
               '<div class="raw-edit-gutter" id="raw-edit-gutter" aria-hidden="true">' + esc(gutter.join('\n')) + '</div>' +
-              '<textarea id="raw-editor" class="raw-editor" spellcheck="false" wrap="off" aria-label="Edit ' + escAttr(file.name) + '">' + esc(text) + '</textarea>' +
+              '<div class="edit-stack">' +
+                '<pre class="edit-highlight" aria-hidden="true"><code id="raw-highlight" class="hljs">' + esc(shownText) + '</code></pre>' +
+                '<textarea id="raw-editor" class="raw-editor" spellcheck="false" wrap="off" aria-label="Edit ' + escAttr(file.name) + '">' + esc(shownText) + '</textarea>' +
+              '</div>' +
             '</div>'
           : '<div class="raw-scroll">' +
               '<div class="raw-gutter">' + esc(gutter.join('\n')) + '</div>' +
@@ -2393,8 +2542,45 @@
         if (byteCount) byteCount.textContent = fmtBytes(editor.value.length);
       }
       if (gutter) gutter.scrollTop = editor.scrollTop;
-      editor.addEventListener('input', syncEditorGutter);
-      editor.addEventListener('scroll', () => { if (gutter) gutter.scrollTop = editor.scrollTop; });
+
+      // Keep a syntax-highlighted layer in sync with the transparent textarea.
+      const highlight = document.getElementById('raw-highlight');
+      const meta = EXT_META[state.active.ext] || {};
+      let hljsRef = null;
+      let paintTimer = 0;
+      function paintHighlight() {
+        if (!highlight) return;
+        const value = editor.value;
+        if (hljsRef && meta.hl && hljsRef.getLanguage(meta.hl) && value.length <= CODE_HIGHLIGHT_CHARS) {
+          try {
+            highlight.innerHTML = hljsRef.highlight(value, { language: meta.hl, ignoreIllegals: true }).value;
+            highlight.classList.add('hljs');
+            return;
+          } catch (err) { /* fall through to plain text */ }
+        }
+        highlight.textContent = value;
+      }
+      function syncHighlightScroll() {
+        if (!highlight) return;
+        highlight.scrollTop = editor.scrollTop;
+        highlight.scrollLeft = editor.scrollLeft;
+      }
+      ensureHljsLanguage(meta.hl).then((lib) => {
+        hljsRef = lib;
+        paintHighlight();
+        syncHighlightScroll();
+      }).catch(() => { paintHighlight(); });
+      paintHighlight();
+
+      editor.addEventListener('input', () => {
+        syncEditorGutter();
+        clearTimeout(paintTimer);
+        paintTimer = setTimeout(paintHighlight, 120);
+      });
+      editor.addEventListener('scroll', () => {
+        if (gutter) gutter.scrollTop = editor.scrollTop;
+        syncHighlightScroll();
+      });
       editor.addEventListener('keydown', (event) => {
         if (event.key !== 'Tab') return;
         event.preventDefault();
@@ -3072,7 +3258,7 @@
       '<div class="js-layout">' +
         '<div class="graph-card card">' +
           '<div class="graph-head">' +
-            '<h3>Call graph <span class="sub">' + functions.length + ' nodes · ' + graph.edges.length + ' edges</span>' + (functions.some((fn) => fn.name.toLowerCase() === 'main') ? '<span class="main-chip">main</span>' : '') + '</h3>' +
+            '<h3>Call graph <span class="sub">' + functions.length + ' nodes · ' + graph.edges.length + ' edges</span>' + (functions.some((fn) => fn.name === 'main') ? '<span class="main-chip">main</span>' : '') + '</h3>' +
             '<div class="graph-tools">' +
               '<button type="button" class="icon-btn" data-gz="in" title="Zoom in">+</button>' +
               '<button type="button" class="icon-btn" data-gz="out" title="Zoom out">−</button>' +
@@ -3497,11 +3683,17 @@
       '<div class="shell-layout">' +
         '<div class="shell-main">' +
           '<div class="graph-card card">' +
-            '<div class="graph-head"><h3>Function graph <span class="sub">' + fnCount + ' nodes · local calls</span>' + (parsed.functions.some((fn) => fn.name.toLowerCase() === 'main') ? '<span class="main-chip">main</span>' : '') + '</h3></div>' +
-            '<div class="shell-graph" id="shell-graph">' + (fnCount
+            '<div class="graph-head"><h3>Function graph <span class="sub">' + fnCount + ' nodes · local calls</span>' + (parsed.functions.some((fn) => fn.name.toLowerCase() === 'main') ? '<span class="main-chip">main</span>' : '') + '</h3>' +
+              '<div class="graph-tools">' +
+                '<button type="button" class="icon-btn" data-gz="in" title="Zoom in">+</button>' +
+                '<button type="button" class="icon-btn" data-gz="out" title="Zoom out">−</button>' +
+                '<button type="button" class="icon-btn fit-btn" data-gz="fit" title="Fit graph">FIT</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="graph-viewport shell-viewport" id="shell-graph"><div class="graph-stage" id="shell-stage">' + (fnCount
               ? '<div class="graph-loading">Rendering function graph…</div>'
-              : '<div class="graph-loading">No functions to graph — the script is linear.</div>') + '</div>' +
-            '<div class="graph-hint">Edges show functions that call other functions in this script</div>' +
+              : '<div class="graph-loading">No functions to graph — the script is linear.</div>') + '</div></div>' +
+            '<div class="graph-hint">' + (IS_TOUCH ? 'drag to pan · pinch to zoom · tap a box to inspect it' : 'drag to pan · scroll to zoom · click a function box to inspect it') + '</div>' +
           '</div>' +
           '<div class="fn-inspector card" id="shell-inspector">' +
             '<div class="insp-head"><span class="kind">inspect</span><code>Select a function</code></div>' +
@@ -3524,7 +3716,7 @@
       if (!fn) return;
       const inspector = els.content.querySelector('#shell-inspector');
       if (!inspector) return;
-      els.content.querySelectorAll('#shell-graph .node').forEach((nodeEl) => {
+      els.content.querySelectorAll('#shell-stage .node').forEach((nodeEl) => {
         const match = (nodeEl.id || '').match(/sh(\d+)/);
         nodeEl.classList.toggle('node-selected', !!match && Number(match[1]) === index);
       });
@@ -3543,24 +3735,27 @@
         '<div class="insp-section"><h4>Called by (' + fn.callers.length + ')</h4><div class="chips">' + callers + '</div></div>';
     }
 
+    const shellViewport = els.content.querySelector('#shell-graph');
+    const shellStage = els.content.querySelector('#shell-stage');
+    const shellController = shellViewport && shellStage ? enableGraphPanZoom(shellViewport, shellStage) : null;
+    if (shellController) wireGraphTools(els.content, shellController);
+
     if (fnCount) {
       try {
         const mermaid = await ensureMermaid();
         if (seq !== state.loadSeq) return;
-        const graphEl = els.content.querySelector('#shell-graph');
-        if (!graphEl) return;
+        if (!shellStage) return;
         const result = await mermaid.render('folderlens-shell-' + Date.now(), shellGraphCode(parsed));
         if (seq !== state.loadSeq) return;
-        graphEl.innerHTML = typeof result === 'string' ? result : result.svg;
-        const svg = graphEl.querySelector('svg');
+        shellStage.innerHTML = typeof result === 'string' ? result : result.svg;
+        const svg = shellStage.querySelector('svg');
         if (svg) {
           svg.removeAttribute('height');
-          svg.style.maxWidth = '100%';
+          svg.style.maxWidth = 'none';
           svg.style.height = 'auto';
           svg.style.display = 'block';
-          svg.style.margin = '0 auto';
         }
-        graphEl.querySelectorAll('.node').forEach((nodeEl) => {
+        shellStage.querySelectorAll('.node').forEach((nodeEl) => {
           const match = (nodeEl.id || '').match(/sh(\d+)/);
           if (!match) return;
           const index = Number(match[1]);
@@ -3569,10 +3764,10 @@
             selectShellFunction(index);
           });
         });
+        if (shellController) shellController.fit();
       } catch (err) {
         if (seq !== state.loadSeq) return;
-        const graphEl = els.content.querySelector('#shell-graph');
-        if (graphEl) graphEl.innerHTML = '<div class="graph-loading">Graph unavailable — ' + esc(err.message) + '</div>';
+        if (shellStage) shellStage.innerHTML = '<div class="graph-loading">Graph unavailable — ' + esc(err.message) + '</div>';
       }
     }
 
@@ -3582,6 +3777,450 @@
       const block = els.content.querySelector('#shell-code');
       if (block) hljs.highlightElement(block);
     } catch (err) { /* source remains readable without highlighting */ }
+  }
+
+  /* =========================================================
+     Generic function-graph visualizer (Python, Go, C/C++, Ruby,
+     Rust, Java) — same interaction model as the shell previewer.
+     ========================================================= */
+  const CODE_GRAPH_LANGS = {
+    py: 'python', pyw: 'python', go: 'go', c: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp',
+    rb: 'ruby', rs: 'rust', java: 'java'
+  };
+  const GRAPH_CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'sizeof', 'do', 'else', 'case', 'new', 'delete', 'throw', 'try', 'type', 'def', 'fn', 'func', 'function']);
+  const MAX_GRAPH_FUNCTIONS = 80;
+
+  function braceEndLine(lines, startIndex, openIndex) {
+    let depth = 0;
+    for (let i = startIndex; i < lines.length; i += 1) {
+      const line = lines[i];
+      for (let c = i === startIndex ? openIndex : 0; c < line.length; c += 1) {
+        if (line[c] === '{') depth += 1;
+        else if (line[c] === '}') {
+          depth -= 1;
+          if (depth === 0) return i;
+        }
+      }
+    }
+    return lines.length - 1;
+  }
+
+  function findBraceStart(lines, index) {
+    for (let i = index; i < Math.min(lines.length, index + 4); i += 1) {
+      const at = lines[i].indexOf('{');
+      if (at !== -1) return { line: i, at: at };
+    }
+    return null;
+  }
+
+  function parsePythonFunctions(text) {
+    const lines = String(text).split('\n');
+    const functions = [];
+    const classStack = [];
+    lines.forEach((line, index) => {
+      if (!line.trim() || /^\s*#/.test(line)) return;
+      const indent = line.match(/^\s*/)[0].length;
+      while (classStack.length && indent <= classStack[classStack.length - 1].indent) classStack.pop();
+      const classMatch = line.match(/^(\s*)class\s+([A-Za-z_]\w*)/);
+      if (classMatch) {
+        classStack.push({ name: classMatch[2], indent: indent });
+        return;
+      }
+      const match = line.match(/^(\s*)(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/);
+      if (!match) return;
+      const defIndent = match[1].length;
+      let end = index;
+      for (let j = index + 1; j < lines.length; j += 1) {
+        if (!lines[j].trim()) continue;
+        const nextIndent = lines[j].match(/^\s*/)[0].length;
+        if (nextIndent <= defIndent) break;
+        end = j;
+      }
+      const owner = classStack.length ? classStack[classStack.length - 1].name : '';
+      functions.push({
+        name: match[2],
+        display: owner ? owner + '.' + match[2] : match[2],
+        owner: owner,
+        start: index + 1,
+        end: end + 1,
+        body: lines.slice(index, end + 1).join('\n')
+      });
+    });
+    return functions;
+  }
+
+  function parseBraceFunctions(text, lang) {
+    const lines = String(text).split('\n');
+    const functions = [];
+    let owner = '';
+    let currentImpl = '';
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.charAt(0) === '#' || trimmed.indexOf('//') === 0) continue;
+      if (lang === 'java') {
+        const cls = trimmed.match(/^(?:\w+\s+)*(?:class|interface|enum)\s+([A-Za-z_]\w*)/);
+        if (cls) owner = cls[1];
+      }
+      if (lang === 'rust') {
+        const impl = trimmed.match(/^impl(?:<[^>]*>)?\s+(?:[A-Za-z_]\w*\s+for\s+)?([A-Za-z_]\w*)/);
+        if (impl) currentImpl = impl[1];
+      }
+      let name = '';
+      let receiver = '';
+      if (lang === 'go') {
+        const m = trimmed.match(/^func\s+(?:\(([^)]*)\)\s*)?([A-Za-z_]\w*)\s*\(/);
+        if (m) {
+          name = m[2];
+          const recv = (m[1] || '').trim().split(/\s+/).pop();
+          receiver = recv ? recv.replace(/[*\[\]]/g, '') : '';
+        }
+      } else if (lang === 'rust') {
+        const m = trimmed.match(/^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+([A-Za-z_]\w*)/);
+        if (m) { name = m[1]; receiver = currentImpl; }
+      } else if (lang === 'java') {
+        const m = trimmed.match(/^(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:public|private|protected|static|final|abstract|synchronized|native|default|strictfp)\s+)+([\w$.<>\[\], ?]+?)\s+([A-Za-z_]\w*)\s*\([^;]*\)\s*(?:throws\s+[\w.,\s]+)?\{/);
+        const ctor = !m && trimmed.match(/^(?:(?:public|private|protected)\s+)+([A-Za-z_]\w*)\s*\([^;]*\)\s*(?:throws\s+[\w.,\s]+)?\{/);
+        if (m) { name = m[2]; receiver = owner; }
+        else if (ctor) { name = ctor[1]; receiver = owner; }
+        if (name && GRAPH_CONTROL.has(name)) name = '';
+      } else {
+        // C / C++: return type then name, or qualified Class::method.
+        const m = trimmed.match(/^(?:template\s*<[^>]*>\s*)?(?:[A-Za-z_][\w:<>~*&\s,]*?)\s+([A-Za-z_~][\w:~]*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{/);
+        if (m) name = m[1];
+        if (!name) {
+          const qualified = trimmed.match(/^([A-Za-z_]\w*)::([A-Za-z_~]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?\{/);
+          if (qualified) { name = qualified[2]; receiver = qualified[1]; }
+        }
+        if (name && (GRAPH_CONTROL.has(name) || name.indexOf('operator') === 0)) name = '';
+      }
+      if (!name) continue;
+      const openLine = findBraceStart(lines, i);
+      if (!openLine) continue;
+      const end = braceEndLine(lines, openLine.line, openLine.at);
+      if (end <= i && openLine.line === i) {
+        // A prototype such as `int f();` — skip it.
+        if (lines[i].indexOf(';') !== -1 && lines[i].indexOf('{') === -1) continue;
+      }
+      functions.push({
+        name: name,
+        display: receiver ? receiver + '.' + name : name,
+        owner: receiver,
+        start: i + 1,
+        end: end + 1,
+        body: lines.slice(i, end + 1).join('\n')
+      });
+      i = end;
+    }
+    return functions;
+  }
+
+  function parseRubyFunctions(text) {
+    const lines = String(text).split('\n');
+    const functions = [];
+    let owner = '';
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const classMatch = line.match(/^\s*(?:class|module)\s+([A-Za-z_]\w*)/);
+      if (classMatch) owner = classMatch[1];
+      const match = line.match(/^(\s*)def\s+(?:self\.)?([A-Za-z_]\w*[?!=]?)/);
+      if (!match) continue;
+      let depth = 0;
+      let end = i;
+      for (let j = i; j < lines.length; j += 1) {
+        const current = lines[j];
+        const starters = (current.match(/\b(def|class|module|if|unless|while|until|for|begin|case|do)\b/g) || []).length;
+        const enders = (current.match(/\bend\b/g) || []).length;
+        depth += starters - enders;
+        if (j > i && depth <= 0) { end = j; break; }
+        end = j;
+      }
+      functions.push({
+        name: match[2],
+        display: owner ? owner + '#' + match[2] : match[2],
+        owner: owner,
+        start: i + 1,
+        end: end + 1,
+        body: lines.slice(i, end + 1).join('\n')
+      });
+      i = end;
+    }
+    return functions;
+  }
+
+  function linkFunctionCalls(functions) {
+    const byId = new Map(functions.map((fn) => [fn.name, fn]));
+    functions.forEach((fn) => { fn.calls = []; fn.callers = []; });
+    functions.forEach((fn) => {
+      const names = Array.from(new Set(functions.map((item) => item.name)));
+      names.forEach((name) => {
+        const target = byId.get(name);
+        if (!target || target === fn) return;
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp('(^|[^A-Za-z0-9_])' + escaped + '\\s*\\(', 'm');
+        if (re.test(fn.body)) { fn.calls.push(name); target.callers.push(fn.name); }
+      });
+    });
+    functions.forEach((fn) => {
+      fn.calls = Array.from(new Set(fn.calls));
+      fn.callers = Array.from(new Set(fn.callers));
+      fn.code = fn.body;
+    });
+    return byId;
+  }
+
+  function parseCodeFunctions(text, lang) {
+    let functions;
+    if (lang === 'python') functions = parsePythonFunctions(text);
+    else if (lang === 'ruby') functions = parseRubyFunctions(text);
+    else functions = parseBraceFunctions(text, lang);
+    const byId = linkFunctionCalls(functions);
+    return { functions: functions, byId: byId };
+  }
+
+  function codeGraphMermaid(functions) {
+    let code = 'graph TD\n';
+    functions.forEach((fn, index) => {
+      const label = String(fn.display).replace(/"/g, '#quot;') + '<br/>L' + fn.start;
+      code += '  cg' + index + '["' + label + '"]\n';
+    });
+    functions.forEach((fn, index) => {
+      fn.calls.forEach((call) => {
+        const target = functions.findIndex((item) => item.name === call);
+        if (target !== -1) code += '  cg' + index + ' --> cg' + target + '\n';
+      });
+    });
+    const mainIndexes = functions.map((fn, index) => (fn.name === 'main' ? index : -1)).filter((index) => index !== -1);
+    const regular = functions.map((fn, index) => index).filter((index) => mainIndexes.indexOf(index) === -1);
+    code += '\n  classDef cg fill:#121a23,stroke:#3b4a5e,stroke-width:1px,color:#e2e8f0;\n';
+    if (regular.length) code += '  class ' + regular.map((index) => 'cg' + index).join(',') + ' cg;\n';
+    if (mainIndexes.length) {
+      code += '  classDef cgMain fill:#2b2110,stroke:#f59e0b,stroke-width:2px,color:#fde68a;\n';
+      code += '  class ' + mainIndexes.map((index) => 'cg' + index).join(',') + ' cgMain;\n';
+    }
+    return code;
+  }
+
+  // Shared pan/zoom controller used by all function-graph previews.
+  function enableGraphPanZoom(viewport, stage) {
+    let transform = { x: 0, y: 0, k: 1 };
+    let dragging = false;
+    let dragStart = null;
+    function apply() {
+      stage.style.transform = 'translate(' + transform.x + 'px,' + transform.y + 'px) scale(' + transform.k + ')';
+    }
+    function fit() {
+      const svg = stage.querySelector('svg');
+      if (!svg) return;
+      let width = 0, height = 0, minX = 0, minY = 0;
+      if (svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) {
+        width = svg.viewBox.baseVal.width;
+        height = svg.viewBox.baseVal.height;
+        minX = svg.viewBox.baseVal.x;
+        minY = svg.viewBox.baseVal.y;
+      } else {
+        const box = svg.getBBox();
+        width = box.width; height = box.height; minX = box.x; minY = box.y;
+      }
+      const rect = viewport.getBoundingClientRect();
+      if (!width || !height) return;
+      const pad = 48;
+      const k = Math.max(0.15, Math.min((rect.width - pad) / width, (rect.height - pad) / height, 1.6));
+      transform = { k: k, x: (rect.width - width * k) / 2 - minX * k, y: (rect.height - height * k) / 2 - minY * k };
+      apply();
+    }
+    function zoomBy(factor, center) {
+      const rect = viewport.getBoundingClientRect();
+      const cx = center ? center.x : rect.width / 2;
+      const cy = center ? center.y : rect.height / 2;
+      const next = Math.min(4, Math.max(0.12, transform.k * factor));
+      const ratio = next / transform.k;
+      transform.x = cx - (cx - transform.x) * ratio;
+      transform.y = cy - (cy - transform.y) * ratio;
+      transform.k = next;
+      apply();
+    }
+    viewport.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const rect = viewport.getBoundingClientRect();
+      zoomBy(event.deltaY < 0 ? 1.12 : 0.89, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+    }, { passive: false });
+    viewport.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      if (event.target.closest('.node')) return;
+      dragging = true;
+      dragStart = { x: event.clientX, y: event.clientY, tx: transform.x, ty: transform.y };
+      viewport.classList.add('grabbing');
+      try { viewport.setPointerCapture(event.pointerId); } catch (err) { /* no-op */ }
+    });
+    viewport.addEventListener('pointermove', (event) => {
+      if (!dragging || !dragStart) return;
+      transform.x = dragStart.tx + (event.clientX - dragStart.x);
+      transform.y = dragStart.ty + (event.clientY - dragStart.y);
+      apply();
+    });
+    function endDrag() {
+      dragging = false;
+      dragStart = null;
+      viewport.classList.remove('grabbing');
+    }
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+    viewport.addEventListener('pointerleave', () => { if (dragging) endDrag(); });
+    return { fit: fit, zoomIn: () => zoomBy(1.2), zoomOut: () => zoomBy(0.83) };
+  }
+
+  function wireGraphTools(root, controller) {
+    root.querySelectorAll('[data-gz]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.gz === 'in') controller.zoomIn();
+        else if (btn.dataset.gz === 'out') controller.zoomOut();
+        else controller.fit();
+      });
+    });
+  }
+
+  async function renderCodeGraph(text, file, seq) {
+    const lang = CODE_GRAPH_LANGS[file.ext] || 'c';
+    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase(), badge: 'sys', name: 'Source' };
+    const sourceLines = String(text).split('\n');
+    let parsed;
+    try {
+      parsed = parseCodeFunctions(text, lang);
+    } catch (err) {
+      parsed = { functions: [], byId: new Map() };
+    }
+    const allFunctions = parsed.functions;
+    const functions = allFunctions.slice(0, MAX_GRAPH_FUNCTIONS);
+    const edges = functions.reduce((sum, fn) => sum + fn.calls.filter((name) => functions.some((item) => item.name === name)).length, 0);
+    const head = '<div class="page-head">' +
+        '<div><h2><span class="ext-badge ' + meta.badge + '">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+        '<div class="head-chips">' +
+          '<span class="chip"><b>' + allFunctions.length + '</b> functions</span>' +
+          '<span class="chip"><b>' + edges + '</b> call edges</span>' +
+          '<span class="chip">' + esc(meta.name) + '</span>' +
+          '<span class="chip">' + fmtNumber(sourceLines.length) + ' lines</span>' +
+        '</div>' +
+      '</div>';
+
+    if (!functions.length) {
+      els.content.innerHTML = head + '<div class="alert alert-info"><span class="a-ico">i</span><div><strong>No functions found</strong><p>Folder Lens could not find any function declarations with this lightweight parser, so the file is shown as highlighted source instead.</p></div></div>';
+      await renderCode(text, file, seq);
+      return;
+    }
+
+    const fnCards = functions.map((fn, index) =>
+      '<button type="button" class="call-fn shell-fn fn-jump" data-fn-index="' + index + '">' +
+        '<span class="ln">L' + fn.start + (fn.end !== fn.start ? '–' + fn.end : '') + '</span>' +
+        '<div class="nm">ƒ ' + esc(fn.display) + '</div>' +
+        '<div class="calls">' +
+          (fn.calls.length ? fn.calls.map((name) => '<span>' + esc(name) + '</span>').join('') : '<span>no local calls</span>') +
+        '</div>' +
+      '</button>'
+    ).join('');
+
+    els.content.innerHTML = head +
+      (allFunctions.length > MAX_GRAPH_FUNCTIONS
+        ? '<div class="code-note">Showing the first ' + MAX_GRAPH_FUNCTIONS + ' of ' + allFunctions.length + ' functions in the graph. Use the function list for the rest.</div>'
+        : '') +
+      '<div class="shell-layout">' +
+        '<div class="shell-main">' +
+          '<div class="graph-card card">' +
+            '<div class="graph-head"><h3>Function graph <span class="sub">' + functions.length + ' nodes · local calls</span>' + (functions.some((fn) => fn.name === 'main') ? '<span class="main-chip">main</span>' : '') + '</h3>' +
+              '<div class="graph-tools">' +
+                '<button type="button" class="icon-btn" data-gz="in" title="Zoom in">+</button>' +
+                '<button type="button" class="icon-btn" data-gz="out" title="Zoom out">−</button>' +
+                '<button type="button" class="icon-btn fit-btn" data-gz="fit" title="Fit graph">FIT</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="graph-viewport shell-viewport" id="code-graph"><div class="graph-stage" id="code-graph-stage"><div class="graph-loading">Rendering function graph…</div></div></div>' +
+            '<div class="graph-hint">' + (IS_TOUCH ? 'drag to pan · pinch to zoom · tap a box to inspect it' : 'drag to pan · scroll to zoom · click a box to inspect it') + '</div>' +
+          '</div>' +
+          '<div class="fn-inspector card" id="code-inspector">' +
+            '<div class="insp-head"><span class="kind">inspect</span><code>Select a function</code></div>' +
+            '<p class="muted" style="font-size:11.5px;line-height:1.6;margin:0">Click any function box in the graph to see its source, line range, calls and callers.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="shell-side">' +
+          '<div class="card shell-card"><div class="panel-title">Functions <span class="count">' + functions.length + '</span></div><div class="fn-card-list">' + fnCards + '</div></div>' +
+        '</div>' +
+      '</div>' +
+      '<details class="card shell-source">' +
+        '<summary class="graph-head" style="cursor:pointer;list-style:none"><h3>File source <span class="sub">' + fmtNumber(sourceLines.length) + ' lines</span></h3></summary>' +
+        '<pre class="shell-code"><code class="language-' + escAttr(meta.hl) + '" id="code-graph-source">' + esc(text) + '</code></pre>' +
+      '</details>';
+
+    let selected = -1;
+    function selectFunction(index) {
+      const fn = functions[index];
+      if (!fn) return;
+      selected = index;
+      const inspector = els.content.querySelector('#code-inspector');
+      if (!inspector) return;
+      els.content.querySelectorAll('#code-graph .node').forEach((nodeEl) => {
+        const match = (nodeEl.id || '').match(/cg(\d+)/);
+        nodeEl.classList.toggle('node-selected', !!match && Number(match[1]) === index);
+      });
+      els.content.querySelectorAll('.fn-jump').forEach((item) => {
+        item.classList.toggle('active-fn', Number(item.dataset.fnIndex) === index);
+      });
+      const calls = fn.calls.length ? fn.calls.map((name) => '<span class="param-chip">' + esc(name) + '</span>').join('') : '<span class="muted" style="font-size:10.5px">no local calls</span>';
+      const callers = fn.callers.length ? fn.callers.map((name) => '<span class="param-chip">' + esc(name) + '</span>').join('') : '<span class="muted" style="font-size:10.5px">not called inside this file</span>';
+      inspector.innerHTML =
+        '<div class="insp-head"><span class="kind">function</span><code>' + esc(fn.display) + '</code></div>' +
+        '<div class="insp-meta"><span>line ' + fn.start + (fn.end !== fn.start ? '–' + fn.end : '') + '</span><span>' + fn.calls.length + ' calls</span><span>' + fn.callers.length + ' callers</span></div>' +
+        '<div class="insp-section"><h4>Function code</h4><pre class="insp-code"><code>' + esc(fn.code || '') + '</code></pre></div>' +
+        '<div class="insp-section"><h4>Calls (' + fn.calls.length + ')</h4><div class="chips">' + calls + '</div></div>' +
+        '<div class="insp-section"><h4>Called by (' + fn.callers.length + ')</h4><div class="chips">' + callers + '</div></div>';
+    }
+
+    els.content.querySelectorAll('.fn-jump').forEach((item) => {
+      item.addEventListener('click', () => selectFunction(Number(item.dataset.fnIndex)));
+    });
+
+    const graphViewport = els.content.querySelector('#code-graph');
+    const graphStage = els.content.querySelector('#code-graph-stage');
+    const graphController = graphViewport && graphStage ? enableGraphPanZoom(graphViewport, graphStage) : null;
+    if (graphController) wireGraphTools(els.content, graphController);
+
+    try {
+      const mermaid = await ensureMermaid();
+      if (seq !== state.loadSeq) return;
+      if (!graphStage) return;
+      const result = await mermaid.render('folderlens-code-' + file.ext + '-' + Date.now(), codeGraphMermaid(functions));
+      if (seq !== state.loadSeq) return;
+      graphStage.innerHTML = typeof result === 'string' ? result : result.svg;
+      const svg = graphStage.querySelector('svg');
+      if (svg) {
+        svg.removeAttribute('height');
+        svg.style.maxWidth = 'none';
+        svg.style.height = 'auto';
+        svg.style.display = 'block';
+      }
+      graphStage.querySelectorAll('.node').forEach((nodeEl) => {
+        const match = (nodeEl.id || '').match(/cg(\d+)/);
+        if (!match) return;
+        nodeEl.addEventListener('click', (event) => {
+          event.stopPropagation();
+          selectFunction(Number(match[1]));
+        });
+      });
+      if (graphController) graphController.fit();
+    } catch (err) {
+      if (seq !== state.loadSeq) return;
+      const graphEl = els.content.querySelector('#code-graph');
+      if (graphEl) graphEl.innerHTML = '<div class="graph-loading">Graph unavailable — ' + esc(err.message) + '</div>';
+    }
+
+    try {
+      const hljs = await ensureHljsLanguage(meta.hl);
+      if (seq !== state.loadSeq || !hljs) return;
+      const block = els.content.querySelector('#code-graph-source');
+      if (block && hljs.getLanguage(meta.hl)) {
+        block.innerHTML = hljs.highlight(text, { language: meta.hl, ignoreIllegals: true }).value;
+        block.classList.add('hljs');
+      }
+    } catch (err) { /* source remains readable */ }
   }
 
   /* =========================================================
@@ -3863,64 +4502,87 @@
     const totalRows = parsed.inserts.reduce((sum, insertion) => sum + insertion.rows.length, 0);
     const fkCount = parsed.tables.reduce((sum, table) => sum + table.columns.filter((col) => col.ref).length, 0);
 
-    const tableCards = parsed.tables.map((table) => {
-      const insertsForTable = parsed.inserts.filter((ins) => bareTableName(ins.table).toLowerCase() === table.bare.toLowerCase());
-      const rows = insertsForTable.reduce((sum, ins) => sum + ins.rows.length, 0);
-      return '<div class="sql-table-card card">' +
-        '<div class="sql-table-head">' +
-          '<span class="tbl-ico">▤</span>' +
-          '<h3 title="' + escAttr(table.name) + '">' + esc(table.name) + '</h3>' +
-          '<span class="cols">' + table.columns.length + ' cols' + (rows ? ' · ' + rows + ' rows' : '') + '</span>' +
-        '</div>' +
-        '<div class="sql-cols">' +
-          table.columns.map((column) =>
-            '<div class="sql-col">' +
-              '<span class="sql-col-name" title="' + escAttr(column.name) + '">' + esc(column.name) + '</span>' +
-              '<span class="sql-type">' + esc(column.type) + '</span>' +
-              '<span class="sql-badges">' + renderSqlBadges(column) + '</span>' +
-              (column.ref ? '<div class="sql-ref">→ ' + esc(column.ref.table) + '(' + esc(column.ref.column) + ')</div>' : '') +
-              (column.def ? '<div class="sql-default" title="' + escAttr('DEFAULT ' + column.def) + '">DEFAULT ' + esc(column.def) + '</div>' : '') +
-            '</div>'
-          ).join('') +
-        '</div>' +
-      '</div>';
-    }).join('');
+    const insertsByTable = new Map();
+    parsed.inserts.forEach((insertion, index) => {
+      const key = bareTableName(insertion.table).toLowerCase();
+      if (!insertsByTable.has(key)) insertsByTable.set(key, []);
+      insertsByTable.get(key).push({ insertion: insertion, index: index });
+    });
 
-    const insertCards = parsed.inserts.map((insertion, index) => {
-      const rowsHtml = insertion.rows.map((row, rowIndex) => {
+    function cellHtml(cell) {
+      if (!cell || cell.type === 'null') return '<td class="sql-null">NULL</td>';
+      if (cell.type === 'number') return '<td class="sql-num">' + esc(cell.value) + '</td>';
+      if (cell.type === 'string') return '<td class="sql-str" title="' + escAttr(cell.value) + '">' + esc(cell.value) + '</td>';
+      return '<td class="sql-expr" title="' + escAttr(cell.value) + '">' + esc(cell.value) + '</td>';
+    }
+
+    function rowsTable(insertion, limit) {
+      const shown = insertion.rows.slice(0, limit);
+      const rowsHtml = shown.map((row, rowIndex) => {
         const cells = [];
-        for (let c = 0; c < insertion.columns.length; c += 1) {
-          const cell = row[c];
-          if (!cell) {
-            cells.push('<td class="sql-null">NULL</td>');
-          } else if (cell.type === 'null') {
-            cells.push('<td class="sql-null">NULL</td>');
-          } else if (cell.type === 'number') {
-            cells.push('<td class="sql-num">' + esc(cell.value) + '</td>');
-          } else if (cell.type === 'string') {
-            cells.push('<td class="sql-str" title="' + escAttr(cell.value) + '">' + esc(cell.value) + '</td>');
-          } else {
-            cells.push('<td class="sql-expr" title="' + escAttr(cell.value) + '">' + esc(cell.value) + '</td>');
-          }
-        }
+        for (let c = 0; c < insertion.columns.length; c += 1) cells.push(cellHtml(row[c]));
         return '<tr><td class="idx">' + (rowIndex + 1) + '</td>' + cells.join('') + '</tr>';
       }).join('');
-      return '<div class="sql-insert card">' +
-        '<div class="sql-insert-head">' +
-          '<span class="stmt">INSERT INTO <b>' + esc(insertion.table) + '</b></span>' +
-          '<span class="rows">' + insertion.rows.length + ' row' + (insertion.rows.length === 1 ? '' : 's') + ' · ' + insertion.columns.length + ' columns' + (index === 0 ? '' : ' · statement ' + (index + 1)) + '</span>' +
-        '</div>' +
-        '<div class="table-scroll">' +
-          '<table class="data"><thead><tr><th class="idx">#</th>' +
-            insertion.columns.map((col) => '<th>' + esc(col) + '</th>').join('') +
-          '</tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
-        '</div>' +
-      '</div>';
-    }).join('');
+      return '<div class="table-scroll"><table class="data sql-data"><thead><tr><th class="idx">#</th>' +
+        insertion.columns.map((col) => '<th>' + esc(col) + '</th>').join('') +
+        '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+        (insertion.rows.length > shown.length ? '<div class="sql-more">Showing ' + shown.length + ' of ' + insertion.rows.length + ' rows · open Raw Source for the rest</div>' : '');
+    }
+
+    function keyLabel(column) {
+      const parts = [];
+      if (column.pk) parts.push('<span class="sql-badge pk">PRI</span>');
+      if (column.unique) parts.push('<span class="sql-badge uq">UNI</span>');
+      if (column.ref) parts.push('<span class="sql-badge fk">FK</span>');
+      if (column.notNull && !column.pk) parts.push('<span class="sql-badge nn">NN</span>');
+      return parts.join('') || '<span class="muted">—</span>';
+    }
+
+    function tableTerm(table) {
+      const matching = insertsByTable.get(table.bare.toLowerCase()) || [];
+      const rowCount = matching.reduce((sum, entry) => sum + entry.insertion.rows.length, 0);
+      const columnRows = table.columns.map((column, index) =>
+        '<tr><td class="idx">' + (index + 1) + '</td><td class="sql-field">' + esc(column.name) + '</td>' +
+          '<td class="sql-type">' + esc(column.type) + '</td><td>' + keyLabel(column) + '</td>' +
+          '<td class="sql-default">' + (column.def ? esc(column.def) : '<span class="muted">NULL</span>') + '</td>' +
+          '<td class="sql-extra">' + (column.ref ? '→ ' + esc(column.ref.table) + '(' + esc(column.ref.column) + ')' : (column.notNull ? 'NOT NULL' : '')) + '</td></tr>'
+      ).join('');
+      const select = matching.length ? rowsTable(matching[0].insertion, 50) : '<div class="sql-empty-set">Empty set (0 rows)</div>';
+      return '<div class="sql-term card">' +
+        '<div class="sql-term-bar"><span class="build-dots"><i></i><i></i><i></i></span>' +
+          '<span class="sql-term-title">' + esc(table.name) + '</span>' +
+          '<span class="sql-term-meta">' + table.columns.length + ' cols' + (rowCount ? ' · ' + fmtNumber(rowCount) + ' rows' : '') + '</span></div>' +
+        '<div class="sql-term-body">' +
+          '<div class="sql-prompt">mysql&gt; DESCRIBE <b>' + esc(table.name) + '</b>;</div>' +
+          '<div class="table-scroll"><table class="data sql-grid"><thead><tr><th class="idx">#</th><th>Field</th><th>Type</th><th>Key</th><th>Default</th><th>Extra</th></tr></thead><tbody>' + columnRows + '</tbody></table></div>' +
+          '<div class="sql-prompt">mysql&gt; SELECT * FROM <b>' + esc(table.name) + '</b>' + (rowCount ? ' LIMIT 50' : '') + ';</div>' + select +
+        '</div></div>';
+    }
+
+    const matchedTables = new Set(parsed.tables.map((table) => table.bare.toLowerCase()));
+    const orphanTerms = parsed.inserts
+      .filter((insertion) => !matchedTables.has(bareTableName(insertion.table).toLowerCase()))
+      .map((insertion) =>
+        '<div class="sql-term card"><div class="sql-term-bar"><span class="build-dots"><i></i><i></i><i></i></span>' +
+          '<span class="sql-term-title">' + esc(insertion.table) + '</span><span class="sql-term-meta">insert only</span></div>' +
+          '<div class="sql-term-body"><div class="sql-prompt">mysql&gt; SELECT * FROM <b>' + esc(insertion.table) + '</b>;</div>' +
+          rowsTable(insertion, 50) + '</div></div>'
+      ).join('');
+
+    const tableTerms = parsed.tables.map(tableTerm).join('');
 
     const emptyNotice = !parsed.tables.length && !parsed.inserts.length
       ? '<div class="alert alert-warn"><span class="a-ico">!</span><div><strong>No CREATE TABLE or INSERT INTO statements found</strong><p>Other SQL statements were skipped safely. Check that the dump uses standard DDL/DML syntax.</p></div></div>'
       : '';
+
+    const dbTerm = '<div class="sql-db card"><div class="sql-term-bar"><span class="build-dots"><i></i><i></i><i></i></span>' +
+      '<span class="sql-term-title">mysql</span><span class="sql-term-meta">database preview</span></div>' +
+      '<div class="sql-term-body"><div class="sql-prompt">mysql&gt; SHOW TABLES;</div>' +
+      '<div class="sql-table-list">' +
+        (parsed.tables.length
+          ? parsed.tables.map((table) => '<span class="sql-db-table">▤ ' + esc(table.name) + '</span>').join('')
+          : '<span class="muted">No tables found</span>') +
+      '</div></div></div>';
 
     return '<div class="page-head">' +
         '<div><h2><span class="ext-badge sql">SQL</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
@@ -3933,8 +4595,8 @@
         '</div>' +
       '</div>' +
       emptyNotice +
-      (parsed.tables.length ? '<div class="panel-title">Schema <span class="count">' + parsed.tables.length + '</span></div><div class="sql-tables">' + tableCards + '</div>' : '') +
-      (parsed.inserts.length ? '<div class="panel-title">Inserted data <span class="count">' + fmtNumber(totalRows) + ' rows</span></div><div class="sql-inserts">' + insertCards + '</div>' : '');
+      (parsed.tables.length || parsed.inserts.length ? dbTerm : '') +
+      ((tableTerms || orphanTerms) ? '<div class="sql-terms">' + tableTerms + orphanTerms + '</div>' : '');
   }
 
   /* =========================================================
@@ -3999,6 +4661,407 @@
         (!leaves.length && !children.length ? '<div class="muted" style="font-family:var(--mono);font-size:10.5px;padding:2px 4px">empty ' + kind + '</div>' : '') +
       '</div>' +
     '</div>';
+  }
+
+  /* =========================================================
+     YAML table preview
+     ========================================================= */
+  function renderYaml(text, file) {
+    const lines = String(text).split('\n');
+    const rows = [];
+    const stack = [];
+    const listCounters = new Map();
+    lines.forEach((line) => {
+      if (!line.trim() || /^\s*#/.test(line) || /^---/.test(line.trim())) return;
+      const indent = line.match(/^\s*/)[0].length;
+      let content = line.trim();
+      const isItem = content.indexOf('- ') === 0;
+      if (isItem) content = content.slice(2).trim();
+      while (stack.length && indent <= stack[stack.length - 1].indent) stack.pop();
+      const colon = content.indexOf(':');
+      let key = content;
+      let value = '';
+      let type = 'object';
+      if (colon !== -1) {
+        key = content.slice(0, colon).trim();
+        value = content.slice(colon + 1).trim();
+        if (!value) type = 'object';
+      } else if (isItem) {
+        const listBase = stack.map((entry) => entry.key).join('/');
+        const listIndex = (listCounters.get(listBase) || 0) + 1;
+        listCounters.set(listBase, listIndex);
+        key = '[' + listIndex + ']';
+        value = content;
+        type = 'string';
+      }
+      if (key === '') return;
+      const path = stack.map((entry) => entry.key).concat([key]);
+      if (colon !== -1 && !value) {
+        stack.push({ key: key, indent: indent });
+        rows.push({ depth: stack.length - 1, key: key, path: path.join(' › '), value: '', type: 'object' });
+        return;
+      }
+      if (isItem && value) {
+        const nested = value.indexOf(':');
+        if (nested !== -1) {
+          const itemKey = value.slice(0, nested).trim();
+          const itemValue = value.slice(nested + 1).trim();
+          stack.push({ key: key, indent: indent });
+          stack.push({ key: itemKey, indent: indent + 2 });
+          rows.push({ depth: stack.length - 1, key: itemKey, path: path.concat([itemKey]).join(' › '), value: itemValue, type: yamlType(itemValue) });
+          return;
+        }
+        stack.push({ key: key, indent: indent });
+        rows.push({ depth: stack.length - 1, key: key, path: path.join(' › '), value: value, type: yamlType(value) });
+        return;
+      }
+      rows.push({ depth: stack.length, key: key, path: path.join(' › '), value: value, type: yamlType(value) });
+    });
+    function yamlType(value) {
+      if (/^(true|false)$/i.test(value)) return 'boolean';
+      if (/^-?\d+(\.\d+)?$/.test(value)) return 'number';
+      if (/^(null|~)$/i.test(value)) return 'null';
+      return 'string';
+    }
+    const shown = rows.slice(0, 2000);
+    const body = shown.map((row) =>
+      '<tr><td class="yaml-key" style="padding-left:' + (10 + row.depth * 16) + 'px">' + esc(row.key) + '</td>' +
+      '<td class="yaml-path">' + esc(row.path) + '</td>' +
+      '<td class="yaml-value ' + escAttr(row.type) + '">' + (row.value ? esc(row.value) : '<span class="muted">—</span>') + '</td>' +
+      '<td><span class="yaml-type ' + escAttr(row.type) + '">' + esc(row.type) + '</span></td></tr>'
+    ).join('');
+    return '<div class="page-head"><div><h2><span class="ext-badge data">' + esc((EXT_META[file.ext] || { label: 'YAML' }).label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="code-meta"><span>' + fmtNumber(rows.length) + ' entries</span><span>' + fmtNumber(lines.length) + ' lines</span><span>YAML</span></div></div>' +
+      '<div class="card yaml-card"><div class="csv-scroll"><table class="csv-table yaml-table"><thead><tr><th>Key</th><th>Path</th><th>Value</th><th>Type</th></tr></thead><tbody>' + body + '</tbody></table></div></div>' +
+      (rows.length > shown.length ? '<div class="code-note">Showing the first 2,000 entries.</div>' : '');
+  }
+
+  /* =========================================================
+     Dockerfile / Makefile stacked build preview
+     ========================================================= */
+  function parseDockerStages(text) {
+    const lines = String(text).split('\n');
+    const stages = [];
+    let current = null;
+    let buffer = '';
+    lines.forEach((raw) => {
+      const line = raw.replace(/\s+$/, '');
+      if (!buffer && (!line.trim() || line.trim().charAt(0) === '#')) return;
+      buffer += (buffer ? '\n' : '') + line;
+      if (/\\$/.test(line)) return;
+      const instruction = buffer.trim();
+      buffer = '';
+      const match = instruction.match(/^([A-Za-z]+)\s*([\s\S]*)$/);
+      if (!match) return;
+      const keyword = match[1].toUpperCase();
+      if (keyword === 'FROM' || !current) {
+        current = { name: match[2].trim() || 'stage', instructions: [] };
+        stages.push(current);
+      }
+      current.instructions.push({ keyword: keyword, text: match[2].trim(), raw: instruction });
+    });
+    if (buffer.trim()) {
+      const match = buffer.trim().match(/^([A-Za-z]+)\s*([\s\S]*)$/);
+      if (match) {
+        if (!current) { current = { name: 'stage', instructions: [] }; stages.push(current); }
+        current.instructions.push({ keyword: match[1].toUpperCase(), text: match[2].trim(), raw: buffer.trim() });
+      }
+    }
+    return stages;
+  }
+
+  function parseMakefile(text) {
+    const lines = String(text).split('\n');
+    const variables = [];
+    const targets = [];
+    let current = null;
+    lines.forEach((line) => {
+      const varMatch = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*[:?+]?=\s*(.*)$/);
+      if (varMatch) { variables.push({ name: varMatch[1], value: varMatch[2] }); return; }
+      const targetMatch = line.match(/^([^\s#][^:=]*?):\s*(.*)$/);
+      if (targetMatch && line.indexOf('\t') !== 0) {
+        current = { name: targetMatch[1].trim(), deps: targetMatch[2].trim(), recipe: [] };
+        targets.push(current);
+        return;
+      }
+      if (current && /^\t/.test(line)) current.recipe.push(line.replace(/^\t/, ''));
+    });
+    return { variables: variables, targets: targets.filter((target) => !target.name.startsWith('.')) };
+  }
+
+  function renderBuildFile(text, file, kind) {
+    const isDocker = kind === 'docker';
+    const meta = EXT_META[file.ext] || { label: isDocker ? 'DOCK' : 'MAKE', name: 'Build file' };
+    const lines = String(text).split('\n');
+    let content = '';
+    let chips = '';
+    if (isDocker) {
+      const stages = parseDockerStages(text);
+      chips = '<span class="chip"><b>' + stages.length + '</b> stages</span><span class="chip"><b>' + stages.reduce((sum, stage) => sum + stage.instructions.length, 0) + '</b> layers</span><span class="chip">' + fmtNumber(lines.length) + ' lines</span>';
+      content = stages.map((stage, stageIndex) =>
+        '<div class="build-stage"><div class="build-stage-head"><span class="build-tag">stage ' + (stageIndex + 1) + '</span><b>' + esc(stage.name) + '</b><span class="build-count">' + stage.instructions.length + ' layers</span></div>' +
+        '<div class="build-stack">' + stage.instructions.map((ins, index) =>
+          '<div class="build-layer" style="--layer:' + index + '"><div class="build-layer-head"><span class="build-kw">' + esc(ins.keyword) + '</span><span class="build-line">L' + (index + 1) + '</span></div><pre class="build-code">' + esc(ins.raw) + '</pre></div>'
+        ).join('') + '</div></div>'
+      ).join('');
+    } else {
+      const parsed = parseMakefile(text);
+      chips = '<span class="chip"><b>' + parsed.targets.length + '</b> targets</span><span class="chip"><b>' + parsed.variables.length + '</b> variables</span><span class="chip">' + fmtNumber(lines.length) + ' lines</span>';
+      content = (parsed.variables.length ? '<div class="build-vars">' + parsed.variables.map((v) => '<span class="build-var"><b>' + esc(v.name) + '</b> = ' + esc(v.value) + '</span>').join('') + '</div>' : '') +
+        '<div class="build-stack">' + parsed.targets.map((target, index) =>
+          '<div class="build-layer make-layer" style="--layer:' + index + '"><div class="build-layer-head"><span class="build-kw">target</span><b class="build-target">' + esc(target.name) + '</b>' + (target.deps ? '<span class="build-deps">needs ' + esc(target.deps) + '</span>' : '') + '</div>' +
+          (target.recipe.length
+            ? '<pre class="build-code">' + target.recipe.map((step) => '<span class="make-step">$ ' + esc(step) + '</span>').join('\n') + '</pre>'
+            : '<div class="build-empty">no recipe</div>') + '</div>'
+        ).join('') + '</div>';
+    }
+    return '<div class="page-head"><div><h2><span class="ext-badge script">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div><div class="head-chips">' + chips + '</div></div>' +
+      '<div class="build-box ' + (isDocker ? 'docker-box' : 'make-box') + '"><div class="build-box-head"><span class="build-dots"><i></i><i></i><i></i></span><span>' + (isDocker ? 'docker build' : 'make') + ' · ' + esc(file.name) + '</span></div>' + content + '</div>';
+  }
+
+  /* =========================================================
+     XML layout tree
+     ========================================================= */
+  function renderXml(text, file) {
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(String(text), 'application/xml');
+    } catch (err) { doc = null; }
+    const parseError = doc && doc.querySelector('parsererror');
+    if (!doc || parseError) {
+      return '<div class="page-head"><div><h2><span class="ext-badge markup">XML</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div></div>' +
+        '<div class="alert alert-warn"><span class="a-ico">!</span><div><strong>This XML could not be parsed</strong><p>The file is shown as syntax-highlighted source instead.</p></div></div>' +
+        '<pre class="xml-code"><code class="language-xml" id="xml-fallback">' + esc(text) + '</code></pre>';
+    }
+    let budget = 4000;
+    function attrHtml(el) {
+      return Array.prototype.map.call(el.attributes || [], (attr) =>
+        ' <span class="xml-attr">' + esc(attr.name) + '</span><span class="xml-punc">=</span><span class="xml-str">"' + esc(attr.value) + '"</span>'
+      ).join('');
+    }
+    function walk(node, depth) {
+      if (budget <= 0 || depth > 60) return '';
+      budget -= 1;
+      const pad = 'style="padding-left:' + (depth * 16) + 'px"';
+      if (node.nodeType === 3) {
+        const value = node.nodeValue.trim();
+        return value ? '<div class="xml-line xml-text" ' + pad + '>' + esc(value) + '</div>' : '';
+      }
+      if (node.nodeType === 8) {
+        return '<div class="xml-line xml-comment" ' + pad + '>&lt;!-- ' + esc(node.nodeValue.trim()) + ' --&gt;</div>';
+      }
+      if (node.nodeType !== 1) return '';
+      const children = Array.prototype.slice.call(node.childNodes).filter((child) => child.nodeType !== 3 || child.nodeValue.trim());
+      const hasElementChildren = children.some((child) => child.nodeType === 1);
+      if (!hasElementChildren && children.length) {
+        return '<div class="xml-line" ' + pad + '><span class="xml-punc">&lt;</span><span class="xml-tag">' + esc(node.nodeName) + '</span>' + attrHtml(node) +
+          '<span class="xml-punc">&gt;</span><span class="xml-text">' + esc(children.map((child) => child.nodeValue).join(' ').trim()) + '</span>' +
+          '<span class="xml-punc">&lt;/</span><span class="xml-tag">' + esc(node.nodeName) + '</span><span class="xml-punc">&gt;</span></div>';
+      }
+      let html = '<div class="xml-line" ' + pad + '><span class="xml-punc">&lt;</span><span class="xml-tag">' + esc(node.nodeName) + '</span>' + attrHtml(node) + '<span class="xml-punc">&gt;</span></div>';
+      html += children.map((child) => walk(child, depth + 1)).join('');
+      html += '<div class="xml-line" ' + pad + '><span class="xml-punc">&lt;/</span><span class="xml-tag">' + esc(node.nodeName) + '</span><span class="xml-punc">&gt;</span></div>';
+      return html;
+    }
+    const body = Array.prototype.slice.call(doc.childNodes).map((node) => walk(node, 0)).join('');
+    return '<div class="page-head"><div><h2><span class="ext-badge markup">XML</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="code-meta"><span>XML document</span><span>' + fmtNumber(doc.querySelectorAll('*').length) + ' elements</span><span>' + fmtBytes(text.length) + '</span></div></div>' +
+      '<div class="card xml-card"><div class="xml-tree">' + (body || '<div class="muted">Empty XML document.</div>') + '</div></div>' +
+      (budget <= 0 ? '<div class="code-note">Tree truncated at 4,000 nodes; open Raw Source Code for the complete file.</div>' : '');
+  }
+
+  /* =========================================================
+     HTML sandboxed preview
+     ========================================================= */
+  function renderHtmlPreview(text, file) {
+    const meta = EXT_META[file.ext] || { label: 'HTML' };
+    els.content.innerHTML = '<div class="page-head"><div><h2><span class="ext-badge markup">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="code-meta"><span>Rendered live</span><span>' + fmtNumber(String(text).split('\n').length) + ' lines</span><span>' + fmtBytes(text.length) + '</span></div></div>' +
+      '<div class="html-frame card"><div class="html-frame-bar"><span class="build-dots"><i></i><i></i><i></i></span><span class="html-url">' + esc(file.name) + '</span><span class="html-safe">sandboxed</span>' +
+      '<button type="button" class="pdf-tool" data-action="reload-html">Reload</button></div>' +
+      '<iframe class="html-preview" title="HTML preview of ' + escAttr(file.name) + '" sandbox="allow-scripts allow-forms allow-modals" srcdoc="' + escAttr(text) + '"></iframe></div>' +
+      '<div class="page-foot-note">Scripts and inline CSS run inside a sandboxed iframe. Relative files (external .css/.js/images) are not loaded because the folder is not a web server; use the Raw Source Code view for those.</div>';
+  }
+
+  /* =========================================================
+     SCSS preview (nested rule tree)
+     ========================================================= */
+  function parseScssBlocks(text) {
+    const blocks = [];
+    const source = String(text).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    let i = 0;
+    let buf = '';
+    const stack = [{ selector: '', decls: [], depth: -1, path: [] }];
+    function flushDecl(raw) {
+      const decl = raw.trim();
+      if (!decl || decl.indexOf(':') === -1) return;
+      const idx = decl.indexOf(':');
+      stack[stack.length - 1].decls.push({ prop: decl.slice(0, idx).trim(), value: decl.slice(idx + 1).trim() });
+    }
+    while (i < source.length) {
+      const ch = source[i];
+      if (ch === '"' || ch === "'") {
+        let quote = ch;
+        buf += ch;
+        i += 1;
+        while (i < source.length && source[i] !== quote) { buf += source[i]; i += 1; }
+        if (i < source.length) { buf += source[i]; i += 1; }
+        continue;
+      }
+      if (ch === '{') {
+        const selector = buf.trim();
+        const parent = stack[stack.length - 1];
+        const block = { selector: selector, decls: [], depth: parent.depth + 1, parent: parent.selector || '', path: parent.path.concat([selector]) };
+        blocks.push(block);
+        stack.push(block);
+        buf = '';
+      } else if (ch === '}') {
+        flushDecl(buf);
+        buf = '';
+        if (stack.length > 1) stack.pop();
+      } else if (ch === ';') {
+        flushDecl(buf);
+        buf = '';
+      } else {
+        buf += ch;
+      }
+      i += 1;
+    }
+    return blocks;
+  }
+
+  function renderScss(text, file) {
+    const vars = [];
+    const seen = new Set();
+    String(text).replace(/^\s*\$([\w-]+)\s*:\s*([^;\n]+);?/gm, (match, name, value) => {
+      if (!seen.has(name)) { seen.add(name); vars.push({ name: name, value: value.trim() }); }
+      return match;
+    });
+    const blocks = parseScssBlocks(text).filter((block) => block.decls.length || block.depth === 0);
+    const varTiles = vars.map((entry) => {
+      const color = typeof canonicalColor === 'function' ? canonicalColor(entry.value) : null;
+      return '<div class="var-tile scss-var">' +
+        '<span class="var-swatch' + (color ? '' : ' no-color') + '"' + (color ? ' style="background-color:' + escAttr(color) + '"' : '') + '></span>' +
+        '<span class="var-txt"><span class="var-name">$' + esc(entry.name) + '</span><span class="var-value">' + esc(entry.value) + '</span></span></div>';
+    }).join('');
+    const tree = blocks.slice(0, 400).map((block) =>
+      '<div class="scss-node" style="--scss-depth:' + Math.max(0, block.depth) + '">' +
+        '<div class="scss-node-head"><span class="scss-brace">{</span><code>' + esc(block.selector || '(root)') + '</code>' + (block.parent ? '<span class="scss-parent">in ' + esc(block.parent) + '</span>' : '') + '</div>' +
+        (block.decls.length ? '<div class="scss-decls">' + block.decls.map((decl) => '<span class="scss-decl"><b>' + esc(decl.prop) + '</b>: ' + esc(decl.value) + '</span>').join('') + '</div>' : '<div class="muted scss-empty">nested rules only</div>') +
+      '</div>'
+    ).join('');
+    return '<div class="page-head"><div><h2><span class="ext-badge style">SCSS</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="code-meta"><span>' + blocks.length + ' rules</span><span>' + vars.length + ' variables</span><span>' + fmtNumber(String(text).split('\n').length) + ' lines</span></div></div>' +
+      (vars.length ? '<div class="card palette-card"><div class="panel-title">SCSS variables <span class="count">' + vars.length + '</span></div><div class="var-grid">' + varTiles + '</div></div>' : '') +
+      '<div class="card scss-card"><div class="panel-title">Nested rules <span class="count">' + blocks.length + '</span></div><div class="scss-tree">' + (tree || '<div class="muted" style="padding:8px">No rule blocks found.</div>') + '</div></div>' +
+      (blocks.length > 400 ? '<div class="code-note">Showing the first 400 rule blocks.</div>' : '');
+  }
+
+  /* =========================================================
+     Jupyter notebook preview
+     ========================================================= */
+  async function renderNotebook(text, file, seq) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      els.content.innerHTML = '<div class="page-head"><div><h2><span class="ext-badge data">IPYNB</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div></div>' +
+        '<div class="alert alert-error"><span class="a-ico">×</span><div><strong>Notebook JSON could not be parsed</strong><p>' + esc(err.message) + '</p></div><div class="alert-act"><button type="button" class="btn" data-action="show-source">View raw source</button></div></div>';
+      return;
+    }
+    const cells = Array.isArray(data.cells) ? data.cells.slice(0, 200) : [];
+    const codeCells = cells.filter((cell) => cell.cell_type === 'code').length;
+    const mdCells = cells.filter((cell) => cell.cell_type === 'markdown').length;
+    const outputCount = cells.reduce((sum, cell) => sum + ((cell.outputs || []).length), 0);
+    let marked = null;
+    if (mdCells) {
+      try { marked = await ensureMarked(); } catch (err) { marked = null; }
+    }
+    if (seq !== state.loadSeq) return;
+
+    function cellSource(cell) {
+      const source = cell.source != null ? cell.source : cell.input;
+      return Array.isArray(source) ? source.join('') : String(source || '');
+    }
+    function outputHtml(output, index) {
+      if (!output) return '';
+      if (output.output_type === 'stream') {
+        const value = Array.isArray(output.text) ? output.text.join('') : String(output.text || '');
+        return '<pre class="nb-output-text">' + esc(value.slice(0, 20000)) + '</pre>';
+      }
+      if (output.output_type === 'error') {
+        const trace = Array.isArray(output.traceback) ? output.traceback.join('\n') : String(output.evalue || '');
+        return '<pre class="nb-output-error">' + esc(String(output.ename || 'Error') + ': ' + (output.evalue || '') + '\n' + trace.slice(0, 20000)) + '</pre>';
+      }
+      const payload = output.data || {};
+      let html = '';
+      if (payload['image/png']) {
+        html += '<img class="nb-output-image" alt="Notebook output image ' + index + '" src="data:image/png;base64,' + escAttr(String(Array.isArray(payload['image/png']) ? payload['image/png'].join('') : payload['image/png'])) + '" />';
+      }
+      if (payload['text/html']) {
+        html += '<div class="nb-output-html">' + String(Array.isArray(payload['text/html']) ? payload['text/html'].join('') : payload['text/html']) + '</div>';
+      } else if (payload['text/plain']) {
+        html += '<pre class="nb-output-text">' + esc(String(Array.isArray(payload['text/plain']) ? payload['text/plain'].join('') : payload['text/plain']).slice(0, 20000)) + '</pre>';
+      }
+      return html;
+    }
+
+    const cellsHtml = cells.map((cell, index) => {
+      const type = cell.cell_type || 'code';
+      const src = cellSource(cell);
+      const count = cell.execution_count != null ? String(cell.execution_count) : ' ';
+      if (type === 'markdown') {
+        let html = '';
+        try {
+          html = marked ? marked.parse(src, { gfm: true, breaks: false }) : '<pre>' + esc(src) + '</pre>';
+        } catch (err) { html = '<pre>' + esc(src) + '</pre>'; }
+        return '<div class="nb-cell nb-md"><div class="nb-gutter"><span class="nb-lang">md</span></div><div class="nb-body"><article class="markdown-body">' + html + '</article></div></div>';
+      }
+      if (type === 'raw') {
+        return '<div class="nb-cell nb-raw"><div class="nb-gutter"><span class="nb-lang">raw</span></div><div class="nb-body"><pre class="nb-source"><code>' + esc(src) + '</code></pre></div></div>';
+      }
+      const outputs = (cell.outputs || []).map(outputHtml).join('');
+      return '<div class="nb-cell nb-code">' +
+        '<div class="nb-gutter"><span class="nb-in">In [' + esc(count) + ']:</span></div>' +
+        '<div class="nb-body">' +
+          '<pre class="nb-source"><code class="language-python" data-nb-code>' + esc(src) + '</code></pre>' +
+          (outputs ? '<div class="nb-outputs"><div class="nb-out-label">Out[' + esc(count) + ']:</div>' + outputs + '</div>' : '') +
+        '</div></div>';
+    }).join('');
+
+    els.content.innerHTML = '<div class="page-head"><div><h2><span class="ext-badge data">IPYNB</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div class="code-meta"><span>' + cells.length + ' cells</span><span>' + codeCells + ' code</span><span>' + mdCells + ' markdown</span><span>' + outputCount + ' outputs</span></div></div>' +
+      '<div class="nb-sheet card">' + (cellsHtml || '<div class="muted" style="padding:20px">This notebook has no cells.</div>') + '</div>' +
+      (cells.length < (data.cells || []).length ? '<div class="code-note">Showing the first 200 cells.</div>' : '');
+
+    els.content.querySelectorAll('.markdown-body').forEach((article) => {
+      article.querySelectorAll('script,iframe,object,embed,form,base,meta,link').forEach((node) => node.remove());
+      article.querySelectorAll('*').forEach((node) => {
+        Array.prototype.slice.call(node.attributes || []).forEach((attr) => {
+          if (/^on/i.test(attr.name)) node.removeAttribute(attr.name);
+          if ((attr.name === 'href' || attr.name === 'src') && /^\s*javascript:/i.test(attr.value)) node.removeAttribute(attr.name);
+        });
+      });
+    });
+    els.content.querySelectorAll('.nb-output-html').forEach((node) => {
+      node.querySelectorAll('script,iframe,object,embed,form,base,meta,link').forEach((child) => child.remove());
+      node.querySelectorAll('*').forEach((child) => {
+        Array.prototype.slice.call(child.attributes || []).forEach((attr) => {
+          if (/^on/i.test(attr.name)) child.removeAttribute(attr.name);
+        });
+      });
+    });
+
+    try {
+      const hljs = await ensureHljsLanguage('python');
+      if (seq !== state.loadSeq || !hljs) return;
+      els.content.querySelectorAll('[data-nb-code]').forEach((block) => {
+        if (hljs.getLanguage('python')) {
+          block.innerHTML = hljs.highlight(block.textContent, { language: 'python', ignoreIllegals: true }).value;
+          block.classList.add('hljs');
+        }
+      });
+    } catch (err) { /* notebook stays readable */ }
   }
 
   /* Generic code preview for every supported text language without a
@@ -4126,16 +5189,33 @@
     }
 
     const numeric = /^-?\d+(\.\d+)?$/;
-    const headHtml = '<tr>' + header.slice(0, columnCount).map((cell) => '<th>' + esc(cell) + '</th>').join('') + '</tr>';
+    // Align whole columns (header included) so headings sit over their values.
+    const numericColumns = header.slice(0, columnCount).map((_, index) => {
+      const values = body.slice(0, 60).map((row) => String(row[index] == null ? '' : row[index]).trim()).filter(Boolean);
+      return values.length > 0 && values.every((value) => numeric.test(value));
+    });
+    // Size columns by their content so wide tables stay compact without huge gaps.
+    const columnWeights = header.slice(0, columnCount).map((cell, index) => {
+      const widths = [String(cell).length].concat(
+        body.slice(0, 80).map((row) => String(row[index] == null ? '' : row[index]).length)
+      );
+      return Math.max(4, Math.min(44, Math.max.apply(null, widths) + 3));
+    });
+    const totalWeight = columnWeights.reduce((sum, weight) => sum + weight, 0) || 1;
+    const colgroupHtml = '<colgroup>' + columnWeights.map((weight) =>
+      '<col style="width:' + (weight / totalWeight * 100).toFixed(2) + '%">'
+    ).join('') + '</colgroup>';
+    const headHtml = '<tr>' + header.slice(0, columnCount).map((cell, index) =>
+      '<th' + (numericColumns[index] ? ' class="num"' : '') + '>' + esc(cell) + '</th>'
+    ).join('') + '</tr>';
     const bodyHtml = body.map((row) => '<tr>' + header.slice(0, columnCount).map((_, index) => {
       const cell = row[index] == null ? '' : row[index];
-      const align = numeric.test(cell.trim()) ? ' class="num"' : '';
-      return '<td' + align + '>' + esc(cell) + '</td>';
+      return '<td' + (numericColumns[index] ? ' class="num"' : '') + '>' + esc(cell) + '</td>';
     }).join('') + '</tr>').join('');
 
     return pageHead +
       '<div class="card csv-card">' +
-        '<div class="csv-scroll"><table class="csv-table"><thead>' + headHtml + '</thead><tbody>' + bodyHtml + '</tbody></table></div>' +
+        '<div class="csv-scroll"><table class="csv-table">' + colgroupHtml + '<thead>' + headHtml + '</thead><tbody>' + bodyHtml + '</tbody></table></div>' +
       '</div>' +
       (truncated
         ? '<div class="code-note">Showing the first ' + fmtNumber(CSV_MAX_ROWS) + ' rows. Open <b>Raw Source Code</b> for the complete file.</div>'
@@ -4431,7 +5511,7 @@
       '<div class="empty-note">' + (USES_FILE_FALLBACK
         ? 'On phones, select the folder or several files at once. Previews are built on your device — nothing is uploaded.'
         : 'Files are read locally in your browser — nothing is uploaded.') + '</div>' +
-      (IS_TOUCH ? '' : '<div class="empty-drop-note">…or drag &amp; drop a folder anywhere on this page.</div>') +
+      (IS_TOUCH ? '' : '<div class="empty-drop-note">…or drag &amp; drop a folder or a single file anywhere on this page.</div>') +
     '</div>';
   }
 
@@ -4598,6 +5678,11 @@
         saveSourceEdits();
         return;
       }
+      if (action === 'reload-html') {
+        const frame = els.content.querySelector('.html-preview');
+        if (frame && state.active && state.activeText) frame.setAttribute('srcdoc', state.activeText);
+        return;
+      }
       if (action === 'export-snapshot') {
         exportSnapshot();
         return;
@@ -4731,6 +5816,7 @@
     document.body.classList.remove('dragging');
     if (!event.dataTransfer) return;
     const items = Array.prototype.slice.call(event.dataTransfer.items || []);
+    let droppedHandle = null;
     for (const item of items) {
       if (item.kind !== 'file') continue;
       if (typeof item.getAsFileSystemHandle === 'function') {
@@ -4740,12 +5826,34 @@
             await loadDirectoryHandle(handle);
             return;
           }
+          if (handle && handle.kind === 'file') droppedHandle = handle;
         } catch (err) { /* fall through to file list */ }
       }
     }
-    if (event.dataTransfer.files && event.dataTransfer.files.length) {
-      loadFallbackFiles(event.dataTransfer.files);
+    const droppedFiles = event.dataTransfer.files;
+    if (!droppedFiles || !droppedFiles.length) return;
+    // A single dropped file opens straight into the preview, and keeps its
+    // handle so edits can be saved back when the browser supports it.
+    if (droppedFiles.length === 1) {
+      const dropped = droppedFiles[0];
+      const ext = extOf(dropped.name);
+      if (!SUPPORTED_SET.has(ext)) {
+        toast('Unsupported file type: .' + ext + ' — drop a code, data, markup or PDF file', true);
+        return;
+      }
+      const entry = {
+        name: dropped.name,
+        path: dropped.name,
+        ext: ext,
+        getFile: droppedHandle ? () => droppedHandle.getFile() : () => Promise.resolve(dropped),
+        handle: droppedHandle || null
+      };
+      applyLoadedFiles([entry], '', dropped.size || 0);
+      await openFile(entry, true);
+      toast('Opened ' + dropped.name);
+      return;
     }
+    loadFallbackFiles(droppedFiles);
   });
 
   document.addEventListener('keydown', (event) => {

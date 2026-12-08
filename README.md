@@ -77,7 +77,15 @@ Everything happens on your machine: a folder is read through the File System Acc
 | **Markdown** | GitHub-flavored rendering with headings, tables, task lists, quotes, and syntax-highlighted code |
 | **PDF** | Page-by-page canvas rendering with zoom, fit-to-width, page labels, and lazy loading |
 | **CSV / TSV** | Delimited table preview with sticky headers, numeric alignment, and row/column counts |
-| **Any other code file** (C, C++, Java, Python, Ruby, Go, Rust, TypeScript, XML, YAML, …) | Syntax-highlighted source with a line-number gutter and file stats |
+| **Python, Go, C, C++, Ruby, Rust** | Function call graph in the same style as the shell previewer, with a clickable inspector |
+| **Java** | Connected method graph where clicking a method shows its code beneath the graph |
+| **YAML** | Flattened key/path/value/type table with indentation |
+| **Dockerfile / Makefile** | Stacked build-layer boxes per stage, target, and recipe |
+| **XML** | Colour-coded collapsible-style element tree with attributes and inline text |
+| **HTML** | Live render inside a sandboxed iframe, including the file's inline CSS and JavaScript |
+| **SCSS** | Variable palette plus the nested rule tree and declarations |
+| **Jupyter notebooks** (`.ipynb`) | Markdown cells, highlighted code cells with execution counts, and saved outputs |
+| **Any other code file** (TypeScript, Kotlin, Swift, shells of other kinds, config, …) | Syntax-highlighted source with a line-number gutter and file stats |
 
 Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript and shell graphs. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
 
@@ -155,6 +163,7 @@ Folder Lens discovers files by extension, plus a few well-known extensionless bu
 | Typesetting | `tex` | Syntax-highlighted LaTeX |
 | Spreadsheets | `csv`, `tsv` | Table preview (delimiter auto-detected) |
 | Documentation | `md`, `markdown`, `mdx` | Rendered Markdown |
+| Notebooks | `ipynb` | Cell-by-cell Jupyter preview |
 | PDF | `pdf` | Page-by-page preview |
 | Build files | `mk`, `Makefile`, `GNUmakefile`, `Dockerfile`, `CMakeLists.txt`, `Rakefile`, `Gemfile`, `Vagrantfile`, `Brewfile`, `Jenkinsfile`, `Procfile` | Syntax-highlighted code |
 
