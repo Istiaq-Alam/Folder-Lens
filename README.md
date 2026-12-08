@@ -19,7 +19,7 @@ A single-file, no-build visualizer for CSS, JavaScript, shell scripts, SQL, JSON
 Folder Lens turns a folder on your computer into a dark, interactive project browser. Pick a folder, choose a supported file, and get a purpose-built preview instead of a wall of text. Nothing is uploaded, there is no backend, and the whole application lives in [`index.html`](index.html).
 
 > [!TIP]
-> Want to try it right away? Open the app, click **Open Folder**, and select the included [`cont/`](cont/) folder.
+> Want to try it right away? Open the app, click **Open Folder**, and select any of your folder.
 
 ## Features
 
