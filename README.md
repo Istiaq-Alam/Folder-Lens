@@ -63,7 +63,7 @@ Everything happens on your machine: a folder is read through the File System Acc
 
 ## Features
 
-### Purpose-built previews
+### Purpose-built previews (Supported Files)
 
 | Format | Visual preview |
 | --- | --- |
