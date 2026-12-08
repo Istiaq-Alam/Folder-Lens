@@ -10,7 +10,7 @@ A single HTML file that turns any folder on your disk into a dark, interactive p
 ![No backend](https://img.shields.io/badge/backend-none-0ea5e9)
 ![Local only](https://img.shields.io/badge/files-stay%20local-8b5cf6)
 
-**[Open the hosted app →](https://folder-lens.pages.dev/)** · [Daily workflow](#using-the-hosted-app-for-daily-work) · [Features](#features) · [Supported files](#supported-files) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
+**[Open the hosted app →](https://folder-lens.pages.dev/)** · [Daily workflow](#using-the-hosted-app-for-daily-work) · [Preview Demo](#preview-demo) · [Features](#features) · [Supported files](#supported-files) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
 
 </div>
 
@@ -35,6 +35,18 @@ The live deployment is the easiest way to use Folder Lens every day — nothing 
 3. Approve the browser's folder-access prompt. Folder Lens scans nested folders and remembers the handle plus a snapshot of the tree.
 
 That's it. On later visits it restores the last folder and file from IndexedDB, so you land back where you left off.
+
+### Preview Demo
+
+The welcome screen offers **Open Folder** and **Preview Demo**. The demo is a live tour of the repository's [`supported-files/`](supported-files) folder — the sample project used to show off every previewer — and it tracks that folder automatically instead of shipping a frozen copy.
+
+- **Every file in the folder is listed.** On each click of **Preview Demo**, the app asks GitHub for the current file tree of the public [`Istiaq-Alam/Folder-Lens`](https://github.com/Istiaq-Alam/Folder-Lens) repository on `main` and filters it to `supported-files/`, including nested subfolders. Files are downloaded individually from `raw.githubusercontent.com` when you open them, so even large PDFs are only fetched on demand.
+- **New files appear without touching `index.html`.** Drop a file into `supported-files/`, commit and push to `main`, and the next **Preview Demo** lists it. You do not need to rebuild, redeploy, or regenerate anything for the live demo to see it.
+- **Only supported extensions appear.** The live listing runs through the same filter as a real folder scan, so unsupported binary formats stay hidden. See [Supported files](#supported-files).
+- **The demo is not saved as your session.** It opens the first listed file, then clears the stored folder and UI session, so a demo visit never becomes the workspace restored on your next visit. That also means any project you had open is forgotten — you will land on the welcome screen and reopen it with **Open Folder**. Your files on disk are never modified.
+- **It still works offline.** An embedded snapshot of `supported-files/` ships inside `index.html` as a fallback. If the GitHub API is unreachable or rate-limited (unauthenticated requests are capped per IP per hour), the demo loads that snapshot and tells you so in a toast.
+
+Because the live folder is read from `main`, changes to `supported-files/` only show up in the demo after they are pushed. The embedded offline snapshot is regenerated separately and can lag behind — that only affects the fallback, not the normal live demo.
 
 ### A typical working session
 
@@ -119,7 +131,7 @@ python3 -m http.server 8080
 
 Open <http://localhost:8080>, then click **Open Folder** or drag a folder in. Serving over `localhost` (or HTTPS) gives the most reliable folder picker and persistence; opening `index.html` directly as a `file://` URL falls back to limited behavior in some browsers.
 
-To try a preview mode, point the picker at any folder containing supported files — this repository's `assets/` folder, a project of yours, or a scratch folder with a test `.css`/`.json`/`.md` file.
+To try a preview mode, point the picker at any folder containing supported files — this repository's `assets/` folder, a project of yours, or a scratch folder with a test `.css`/`.json`/`.md` file. Alternatively, click **Preview Demo** to load every file in [`supported-files/`](supported-files) from the public repository; see [Preview Demo](#preview-demo).
 
 ## Hosting and deployment
 
@@ -192,6 +204,8 @@ The app is one HTML file, but several renderers are fetched from [jsDelivr](http
 - [PDF.js](https://mozilla.github.io/pdf.js/) — PDF rendering (`pdfjs-dist@3.11.174`)
 
 An internet connection is needed until those libraries are cached. There is no library installation or build step, and no library receives your file contents beyond what is rendered locally.
+
+**Preview Demo** additionally talks to `api.github.com` (to list `supported-files/`) and `raw.githubusercontent.com` (to download individual demo files) when you open it. No file from your own folders is sent anywhere; the demo only fetches the repository's published sample files.
 
 ## Contributing
 
