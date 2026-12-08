@@ -4850,6 +4850,7 @@
         loadSeq: 0,
         lastSize: 0,
         dirHandle: null,
+        isDemo: false,
         activeData: null,
         pdfDoc: null,
         pdfZoom: 1,
@@ -5097,6 +5098,7 @@
         }
 
         state.dirHandle = folder.dirHandle || null;
+        state.isDemo = false;
         let refreshedFromDisk = false;
         if (state.dirHandle) {
           showLoading('Restoring folder...', 'Checking for new files');
@@ -5597,7 +5599,12 @@
         els.folderName.textContent = state.rootName || 'folder';
         els.statFiles.textContent = state.files.length + (state.files.length === 1 ? ' file' : ' files');
         els.statSize.textContent = fmtBytes(state.lastSize || 0);
-        if (els.refreshBtn) els.refreshBtn.hidden = !state.dirHandle;
+        if (els.refreshBtn) {
+          els.refreshBtn.hidden = !state.dirHandle && !state.isDemo;
+          const label = state.isDemo ? 'Refresh demo contents' : 'Refresh folder contents';
+          els.refreshBtn.title = label;
+          els.refreshBtn.setAttribute('aria-label', label);
+        }
       }
 
       function updateTopbar() {
@@ -5664,6 +5671,7 @@
           const files = scan.files;
           setLoadingDetail('Found ' + files.length + ' supported files');
           state.dirHandle = dirHandle;
+          state.isDemo = false;
           applyLoadedFiles(files, dirHandle.name, 0);
           if (!files.length) {
             await clearSession();
@@ -5751,54 +5759,101 @@
         return new Blob([entry.text || ''], { type: 'text/plain;charset=utf-8' });
       }
 
-      async function loadDemoFolder() {
+      function demoSourceFromEmbedded() {
         const demo = window.FOLDER_LENS_DEMO;
         const embedded = demo && Array.isArray(demo.files) ? demo.files : [];
+        const files = embedded.map((entry) => {
+          const ext = extOf(entry.name);
+          const blob = demoFileBlob(entry);
+          return {
+            name: entry.name,
+            path: entry.path || entry.name,
+            ext: ext,
+            size: Number(entry.size) || blob.size,
+            getFile: () => Promise.resolve(new File([blob], entry.name, { type: demoMime(ext) }))
+          };
+        }).filter((file) => SUPPORTED_SET.has(file.ext));
+        if (!files.length) return null;
+        return {
+          files: files,
+          rootName: demo.rootName || DEMO_FOLDER,
+          totalSize: demo.totalSize || 0,
+          live: false
+        };
+      }
+
+      // Resolve the demo from the published folder, falling back to the
+      // embedded snapshot when GitHub is unreachable or rate-limited.
+      async function resolveDemoSource() {
+        try {
+          const live = await fetchLiveDemoFolder();
+          if (live && live.files.length) {
+            return { files: live.files, rootName: DEMO_FOLDER, totalSize: live.totalSize, live: true };
+          }
+        } catch (err) {
+          // Fall through to the snapshot below.
+        }
+        return demoSourceFromEmbedded();
+      }
+
+      function demoSourceNote(source, verb) {
+        if (source.live) {
+          return verb + ' — ' + source.files.length + ' files from the live supported-files folder';
+        }
+        return verb + ' from the built-in snapshot — ' + source.files.length + ' files';
+      }
+
+      async function loadDemoFolder() {
         showLoading('Loading demo folder...', 'Listing supported-files from the live repository', {
           stage: 'Fetching demo file list'
         });
-        let live = null;
-        try {
-          live = await fetchLiveDemoFolder();
-        } catch (err) {
-          live = null;
-        }
-        let source = null;
-        if (live && live.files.length) {
-          source = { files: live.files, rootName: DEMO_FOLDER, totalSize: live.totalSize, live: true };
-        } else if (embedded.length) {
-          source = {
-            files: embedded.map((entry) => {
-              const ext = extOf(entry.name);
-              const blob = demoFileBlob(entry);
-              return {
-                name: entry.name,
-                path: entry.path || entry.name,
-                ext: ext,
-                size: Number(entry.size) || blob.size,
-                getFile: () => Promise.resolve(new File([blob], entry.name, { type: demoMime(ext) }))
-              };
-            }).filter((file) => SUPPORTED_SET.has(file.ext)),
-            rootName: demo.rootName || DEMO_FOLDER,
-            totalSize: demo.totalSize || 0,
-            live: false
-          };
-        }
-        if (!source || !source.files.length) {
+        const source = await resolveDemoSource();
+        if (!source) {
           hideLoading();
           toast('Demo files are not available in this build', true);
           return;
         }
         state.dirHandle = null;
+        state.isDemo = true;
         applyLoadedFiles(source.files, source.rootName, source.totalSize);
         await openFile(source.files[0], true);
         // The demo is a tour, not a saved workspace: leave the next visit on the
         // two-option welcome screen.
         await clearSession();
         hideLoading();
-        toast(source.live
-          ? 'Loaded demo — ' + source.files.length + ' files from the live supported-files folder'
-          : 'Loaded the built-in demo snapshot — ' + source.files.length + ' files');
+        toast(demoSourceNote(source, 'Loaded demo'));
+      }
+
+      // Re-list the published folder and keep the current file, view, expanded
+      // folders, and filter when they still exist after the refresh.
+      async function refreshDemoFolder() {
+        const previousPath = state.active ? state.active.path : '';
+        const previousExpanded = Array.from(state.expanded);
+        const previousView = state.view;
+        const previousSearch = state.search;
+        showLoading('Refreshing demo...', 'Re-listing supported-files from the live repository', {
+          stage: 'Fetching demo file list'
+        });
+        const source = await resolveDemoSource();
+        if (!source) {
+          hideLoading();
+          toast('Demo files are not available in this build', true);
+          return;
+        }
+        state.dirHandle = null;
+        state.isDemo = true;
+        applyLoadedFiles(source.files, source.rootName, source.totalSize);
+        state.expanded = new Set(previousExpanded);
+        state.view = previousView;
+        state.search = previousSearch;
+        if (els.search) els.search.value = previousSearch;
+        setViewButtons();
+        renderTree();
+        const active = source.files.find((file) => file.path === previousPath) || source.files[0];
+        await openFile(active, true);
+        await clearSession();
+        hideLoading();
+        toast(demoSourceNote(source, 'Demo refreshed'));
       }
 
       async function openFolderPicker() {
@@ -5855,6 +5910,7 @@
         const parsed = filesFromFileList(list);
         els.fallbackInput.value = '';
         state.dirHandle = null;
+        state.isDemo = false;
         applyLoadedFiles(parsed.files, parsed.rootName, parsed.totalSize);
         if (!parsed.files.length) {
           clearSession();
@@ -5870,6 +5926,10 @@
       }
 
       async function refreshFolder() {
+        if (state.isDemo) {
+          await refreshDemoFolder();
+          return;
+        }
         const handle = state.dirHandle;
         if (!handle) {
           toast('Reopen the folder to see newly added files', true);
@@ -5921,6 +5981,7 @@
         state.tree = null;
         state.expanded = new Set();
         state.dirHandle = null;
+        state.isDemo = false;
         state.active = null;
         state.activeText = '';
         state.activeData = null;
@@ -9529,6 +9590,8 @@
             getFile: droppedHandle ? () => droppedHandle.getFile() : () => Promise.resolve(dropped),
             handle: droppedHandle || null
           };
+          state.dirHandle = null;
+          state.isDemo = false;
           applyLoadedFiles([entry], '', dropped.size || 0);
           await openFile(entry, true);
           toast('Opened ' + dropped.name);
