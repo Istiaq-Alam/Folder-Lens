@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.*.example
+.freebuff
 
 # Dependencies
 node_modules/
