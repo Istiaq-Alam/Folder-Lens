@@ -1,3 +1,72 @@
-## My University Lecture and Workflow Files & Folder
-### Content Manager page
-HUdai eta kono kaj nai demip 
+# Folder Lens Demo
+
+A small, self-contained folder for trying every preview mode in **Folder Lens**.
+
+> Everything is read locally in the browser. Nothing is uploaded anywhere.
+
+## What to try
+
+- [x] Open this folder with **Open Folder**
+- [x] Preview `app.js` as a call graph
+- [x] Inspect `theme.css` variables and live style samples
+- [ ] Expand the JSON tree in `data.json`
+- [ ] Zoom the pages in `sample.pdf`
+- [ ] Edit a file from **Raw Source Code**
+
+## Project layout
+
+| File | Preview | Purpose |
+| --- | --- | --- |
+| `app.js` | Call graph | Small user-loading application |
+| `theme.css` | Palette + rules | Dark UI tokens and components |
+| `data.json` | Box hierarchy | Nested project configuration |
+| `sample.pdf` | Page canvas | Two-page PDF rendered with PDF.js |
+| `deploy.sh` | Shell overview | Build and release helper |
+| `backup.bash` | Shell overview | Local backup helper |
+
+## Quick start
+
+```bash
+# From the project root
+python3 -m http.server 8080
+```
+
+Then open the visualizer and choose this `demo` folder.
+
+### A tiny JavaScript sample
+
+```js
+const greeting = 'Hello from Folder Lens';
+console.log(greeting);
+```
+
+### A tiny shell sample
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+echo "Previewing $(pwd)"
+```
+
+### A tiny CSS sample
+
+```css
+:root {
+  --accent: #38bdf8;
+}
+
+.card {
+  border: 1px solid #303845;
+  border-radius: 12px;
+}
+```
+
+## Notes
+
+1. Nested folders are scanned automatically.
+2. `node_modules`, `.git`, and `vendor` are skipped.
+3. Supported files: `.css`, `.js`, `.sh`, `.bash`, `.sql`, `.json`, `.md`, and `.pdf`.
+
+---
+
+Made for testing the previewer. Have fun.
