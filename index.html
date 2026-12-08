@@ -1166,6 +1166,13 @@
   };
   const SUPPORTED = Object.keys(EXT_META);
   const SUPPORTED_SET = new Set(SUPPORTED);
+  // Preview limits: rendering one node per line/row without a bound can
+  // exhaust the tab on very large files and crash it. Raw Source stays complete.
+  const MAX_VISUAL_CHARS = 1500000;
+  const CODE_PREVIEW_LINES = 3000;
+  const CODE_HIGHLIGHT_CHARS = 200000;
+  const CSV_MAX_ROWS = 1000;
+  const CSV_MAX_COLS = 80;
   // Files without a useful extension, matched by lowercased basename.
   const SPECIAL_NAMES = {
     makefile: 'makefile', gnumakefile: 'makefile', dockerfile: 'dockerfile',
@@ -2282,9 +2289,27 @@
       await renderPdf(state.activeData, file, seq);
     } else if (meta.kind === 'csv') {
       els.content.innerHTML = renderCsv(text, file);
+    } else if (meta.kind !== 'code' && text.length > MAX_VISUAL_CHARS) {
+      els.content.innerHTML = oversizedNotice(file, text, meta);
     } else {
       await renderCode(text, file, seq);
     }
+  }
+
+  // Friendly guard used when a structured visualiser would be too expensive.
+  function oversizedNotice(file, text, meta) {
+    return '<div class="page-head">' +
+        '<div>' +
+          '<h2><span class="ext-badge ' + (meta.badge || 'code') + '">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2>' +
+          '<p class="sub">' + esc(file.path) + '</p>' +
+        '</div>' +
+        '<div class="code-meta"><span>' + esc(meta.name) + '</span><span>' + fmtNumber(text.split('\n').length) + ' lines</span><span>' + fmtBytes(text.length) + '</span></div>' +
+      '</div>' +
+      '<div class="alert alert-info"><span class="a-ico">i</span><div>' +
+        '<strong>This file is too large for a visual preview</strong>' +
+        '<p>' + fmtBytes(text.length) + ' is above the ' + fmtBytes(MAX_VISUAL_CHARS) + ' visual-preview limit. The structured view is skipped to keep the tab responsive; the complete text is still available in Raw Source Code.</p>' +
+        '<div class="alert-act" style="margin-top:10px"><button type="button" class="btn accent" data-action="show-source">Open Raw Source Code</button></div>' +
+      '</div></div>';
   }
 
   const RAW_ICONS = {
@@ -3967,11 +3992,18 @@
      dedicated visualiser: highlighted source with a stable line gutter. */
   async function renderCode(text, file, seq) {
     const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase(), name: 'Source file', hl: 'plaintext', badge: 'code' };
-    const lines = String(text).split('\n');
+    const allLines = String(text).split('\n');
+    const lines = allLines.slice(0, CODE_PREVIEW_LINES);
+    const shownText = lines.join('\n');
+    const linesTruncated = allLines.length > lines.length;
     const gutter = [];
     for (let i = 1; i <= lines.length; i += 1) gutter.push(i);
-    // Skip highlighting for very large files so the preview stays responsive.
-    const tooLarge = text.length > 400000;
+    // Never highlight huge buffers: highlight.js is synchronous and memory hungry.
+    const tooLarge = shownText.length > CODE_HIGHLIGHT_CHARS;
+    const notes = [];
+    if (linesTruncated) notes.push('Showing the first ' + fmtNumber(lines.length) + ' of ' + fmtNumber(allLines.length) + ' lines. Open Raw Source Code for the complete file.');
+    if (tooLarge) notes.push('Syntax highlighting was skipped for this ' + fmtBytes(text.length) + ' file.');
+    if (!notes.length) notes.push('View is read-only. Switch to Raw Source Code to copy or edit this file.');
 
     els.content.innerHTML =
       '<div class="page-head">' +
@@ -3981,19 +4013,17 @@
         '</div>' +
         '<div class="code-meta">' +
           '<span>' + esc(meta.name) + '</span>' +
-          '<span>' + fmtNumber(lines.length) + ' lines</span>' +
+          '<span>' + fmtNumber(allLines.length) + ' lines</span>' +
           '<span>' + fmtBytes(text.length) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="raw-card card code-card">' +
         '<div class="raw-scroll">' +
           '<div class="raw-gutter">' + esc(gutter.join('\n')) + '</div>' +
-          '<pre class="raw-code"><code class="language-' + escAttr(meta.hl) + '">' + esc(text) + '</code></pre>' +
+          '<pre class="raw-code"><code class="language-' + escAttr(meta.hl) + '">' + esc(shownText) + '</code></pre>' +
         '</div>' +
       '</div>' +
-      (tooLarge
-        ? '<div class="code-note">This file is ' + fmtBytes(text.length) + ', so syntax highlighting was skipped. Use <b>Raw Source Code</b> to read or edit the full text.</div>'
-        : '<div class="page-foot-note">View is read-only. Switch to <b>Raw Source Code</b> to copy or edit this file.</div>');
+      '<div class="page-foot-note">' + notes.join(' ') + '</div>';
 
     if (tooLarge) return;
     const hljs = await ensureHljsLanguage(meta.hl);
@@ -4001,7 +4031,7 @@
     const block = els.content.querySelector('.raw-code code');
     if (!block || !hljs.getLanguage(meta.hl)) return;
     try {
-      block.innerHTML = hljs.highlight(text, { language: meta.hl, ignoreIllegals: true }).value;
+      block.innerHTML = hljs.highlight(shownText, { language: meta.hl, ignoreIllegals: true }).value;
       block.classList.add('hljs');
     } catch (err) { /* unhighlighted text remains readable */ }
   }
@@ -4017,8 +4047,12 @@
     return best;
   }
 
-  function parseDelimited(text, delimiter) {
+  // Stops early once maxRows/maxCols is reached so a multi-megabyte CSV does
+  // not allocate a cell for every value in the file.
+  function parseDelimited(text, delimiter, maxRows, maxCols) {
     const rows = [];
+    const rowLimit = maxRows || 1000;
+    const colLimit = maxCols || 80;
     let row = [];
     let value = '';
     let quoted = false;
@@ -4034,13 +4068,14 @@
       } else if (ch === '"') {
         quoted = true;
       } else if (ch === delimiter) {
-        row.push(value);
+        if (row.length < colLimit) row.push(value);
         value = '';
       } else if (ch === '\n') {
-        row.push(value);
+        if (row.length < colLimit) row.push(value);
         rows.push(row);
         row = [];
         value = '';
+        if (rows.length >= rowLimit) return rows;
       } else if (ch !== '\r') {
         value += ch;
       }
@@ -4051,9 +4086,15 @@
 
   function renderCsv(text, file) {
     const delimiter = detectCsvDelimiter(text);
-    const allRows = parseDelimited(text, delimiter).filter((row) => row.some((cell) => String(cell).trim() !== ''));
+    const parsed = parseDelimited(text, delimiter, CSV_MAX_ROWS + 1, CSV_MAX_COLS);
+    const allRows = parsed.filter((row) => row.some((cell) => String(cell).trim() !== ''));
     const delimiterName = delimiter === '\t' ? 'tab' : delimiter;
     const badge = (EXT_META[file.ext] || { label: 'CSV' }).label;
+    const truncated = parsed.length >= CSV_MAX_ROWS + 1;
+    const header = allRows[0] || [];
+    const columnCount = Math.min(header.length, CSV_MAX_COLS);
+    const body = allRows.slice(1, CSV_MAX_ROWS + 1);
+
     const pageHead =
       '<div class="page-head">' +
         '<div>' +
@@ -4061,8 +4102,8 @@
           '<p class="sub">' + esc(file.path) + '</p>' +
         '</div>' +
         '<div class="code-meta">' +
-          '<span>' + fmtNumber(allRows.length) + ' rows</span>' +
-          '<span>' + fmtNumber(allRows.reduce((max, row) => Math.max(max, row.length), 0)) + ' columns</span>' +
+          '<span>' + (truncated ? 'first ' + fmtNumber(CSV_MAX_ROWS) + ' rows' : fmtNumber(allRows.length) + ' rows') + '</span>' +
+          '<span>' + fmtNumber(columnCount) + ' columns</span>' +
           '<span>delimiter “' + esc(delimiterName) + '”</span>' +
         '</div>' +
       '</div>';
@@ -4071,23 +4112,20 @@
       return pageHead + '<div class="card" style="padding:28px;text-align:center;color:var(--dim);font-family:var(--mono);font-size:12px">No rows to display.</div>';
     }
 
-    const header = allRows[0];
-    const body = allRows.slice(1, 1001);
     const numeric = /^-?\d+(\.\d+)?$/;
-    const headHtml = '<tr>' + header.map((cell) => '<th>' + esc(cell) + '</th>').join('') + '</tr>';
-    const bodyHtml = body.map((row) => '<tr>' + header.map((_, index) => {
+    const headHtml = '<tr>' + header.slice(0, columnCount).map((cell) => '<th>' + esc(cell) + '</th>').join('') + '</tr>';
+    const bodyHtml = body.map((row) => '<tr>' + header.slice(0, columnCount).map((_, index) => {
       const cell = row[index] == null ? '' : row[index];
       const align = numeric.test(cell.trim()) ? ' class="num"' : '';
       return '<td' + align + '>' + esc(cell) + '</td>';
     }).join('') + '</tr>').join('');
-    const truncated = allRows.length > 1001;
 
     return pageHead +
       '<div class="card csv-card">' +
         '<div class="csv-scroll"><table class="csv-table"><thead>' + headHtml + '</thead><tbody>' + bodyHtml + '</tbody></table></div>' +
       '</div>' +
       (truncated
-        ? '<div class="code-note">Showing the first 1,000 data rows of ' + fmtNumber(allRows.length - 1) + '. Open <b>Raw Source Code</b> for the complete file.</div>'
+        ? '<div class="code-note">Showing the first ' + fmtNumber(CSV_MAX_ROWS) + ' rows. Open <b>Raw Source Code</b> for the complete file.</div>'
         : '<div class="page-foot-note">Read-only table preview. Open <b>Raw Source Code</b> to edit the delimited text.</div>');
   }
 

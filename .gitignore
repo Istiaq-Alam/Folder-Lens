@@ -11,6 +11,7 @@ test/
 # Dependencies
 node_modules/
 vendor/
+Task.md
 
 # Build output and caches
 dist/
