@@ -11,7 +11,7 @@
      Scrapers require absolute URLs, so update these if the
      deployment moves to another domain.
      ========================================================= -->
-<meta name="description" content="Folder Lens is a single-file, no-build local folder visualizer: preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files in your browser. Nothing is uploaded." />
+<meta name="description" content="Folder Lens previews CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files from any local folder. Single HTML file, no build step, nothing uploaded." />
 <meta name="author" content="Folder Lens" />
 <meta name="theme-color" content="#0a0c10" />
 <meta name="color-scheme" content="dark" />
@@ -22,7 +22,7 @@
 <meta property="og:site_name" content="Folder Lens" />
 <meta property="og:locale" content="en_US" />
 <meta property="og:title" content="Folder Lens — Local File Visualizer" />
-<meta property="og:description" content="Open a local folder and preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDFs. Single HTML file, no build step, nothing uploaded." />
+<meta property="og:description" content="Folder Lens previews CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files from any local folder. Single HTML file, no build step, nothing uploaded." />
 <meta property="og:url" content="https://folder-lens.pages.dev/" />
 <meta property="og:image" content="https://folder-lens.pages.dev/asstes/og-image.png" />
 <meta property="og:image:secure_url" content="https://folder-lens.pages.dev/asstes/og-image.png" />
@@ -32,8 +32,10 @@
 <meta property="og:image:alt" content="Folder Lens dark social card: the title, the tagline and format chips for CSS, JS, shell, SQL, JSON, Markdown and PDF." />
 
 <meta name="twitter:card" content="summary_large_image" />
+<!-- Replace @folderlens with the project's real X/Twitter handle (or remove this tag if there is none). -->
+<meta name="twitter:site" content="@folderlens" />
 <meta name="twitter:title" content="Folder Lens — Local File Visualizer" />
-<meta name="twitter:description" content="Open a local folder and preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDFs. Single HTML file, no build step, nothing uploaded." />
+<meta name="twitter:description" content="Folder Lens previews CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files from any local folder. Single HTML file, no build step, nothing uploaded." />
 <meta name="twitter:image" content="https://folder-lens.pages.dev/asstes/twitter-card.png" />
 <meta name="twitter:image:alt" content="Folder Lens — open a local folder, see your project clearly." />
 
@@ -378,7 +380,7 @@
     background:linear-gradient(90deg,transparent,#0ea5e966,transparent);
   }
   .loader-head{display:flex;align-items:center;gap:14px}
-  .loader-mark{position:relative;width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center}
+  .loader-mark{position:relative;width:46px;height:46px;flex:0 0 auto;display:grid;place-items:center}
   .loader-ring{
     position:absolute;inset:0;border-radius:50%;
     background:conic-gradient(from 0deg,#0ea5e900,#38bdf8,#818cf8,#0ea5e900);
@@ -387,9 +389,8 @@
     animation:spin 1.15s linear infinite;
   }
   .loader-core{
-    width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
-    background:#0a1017;border:1px solid #243040;color:#7dd3fc;
-    font-family:var(--mono);font-size:10px;letter-spacing:.4px;
+    width:32px;height:32px;border-radius:9px;display:block;object-fit:cover;
+    background:#0a1017;border:1px solid #243040;
     box-shadow:0 0 18px #0ea5e92b;animation:core-pulse 2.4s ease-in-out infinite;
   }
   .loader-copy{flex:1 1 auto;min-width:0}
@@ -986,7 +987,7 @@
     <div class="loader-head">
       <div class="loader-mark" aria-hidden="true">
         <span class="loader-ring"></span>
-        <span class="loader-core">FL</span>
+        <img class="loader-core" src="asstes/favicon.svg" alt="" width="32" height="32" />
       </div>
       <div class="loader-copy">
         <div class="loader-title" id="loader-title">Parsing &amp; Building Preview...</div>
