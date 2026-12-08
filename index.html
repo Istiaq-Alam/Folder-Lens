@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Folder Lens — Local File Visualizer</title>
 
 <!-- =========================================================
@@ -96,6 +96,7 @@
   body{
     margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;
     -webkit-font-smoothing:antialiased;overflow:hidden;
+    overscroll-behavior:none;-webkit-tap-highlight-color:transparent;
   }
   button{font:inherit;color:inherit;cursor:pointer}
   input{font:inherit}
@@ -110,7 +111,7 @@
   code,kbd,samp,pre{font-family:var(--mono)}
 
   /* ---------- App shell ---------- */
-  #app{display:grid;grid-template-columns:var(--sidebar-width,300px) minmax(0,1fr);height:100vh;min-width:0}
+  #app{display:grid;grid-template-columns:var(--sidebar-width,300px) minmax(0,1fr);height:100vh;height:100dvh;min-width:0}
   aside{
     display:flex;flex-direction:column;min-height:0;
     background:linear-gradient(180deg,#131820 0%,#0f141a 46%,#0d1116 100%);
@@ -118,11 +119,11 @@
   }
   .brand{display:flex;align-items:center;gap:11px;padding:18px 16px 14px}
   .logo{
-    width:32px;height:32px;border-radius:9px;flex:0 0 auto;
-    background:linear-gradient(135deg,#38bdf8,#818cf8 65%,#c084fc);
-    display:grid;place-items:center;color:#06121c;font-weight:900;font-size:12px;font-family:var(--mono);
+    width:32px;height:32px;border-radius:9px;flex:0 0 auto;overflow:hidden;
+    display:grid;place-items:center;background:#0a0e13;
     box-shadow:0 0 26px #38bdf833;
   }
+  .logo img{width:100%;height:100%;display:block;object-fit:cover}
   .brand h1{font-size:14px;margin:0;letter-spacing:.2px;font-weight:650}
   .brand p{margin:2px 0 0;font-size:11px;color:var(--dim);font-family:var(--mono);letter-spacing:.3px}
   .sidebar-body{padding:4px 12px 0;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
@@ -869,6 +870,45 @@
     .page-head h2{font-size:16px}
     .seg-btn{padding:6px 8px}
   }
+  /* ---------- Touch & mobile refinements ---------- */
+  @media (max-width:820px){
+    html{-webkit-text-size-adjust:100%}
+    .topbar{
+      height:auto;min-height:calc(56px + env(safe-area-inset-top));
+      padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));
+    }
+    .menu-btn{width:38px;height:38px;font-size:16px}
+    #content{padding:14px max(14px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+    #tree,#viewport{-webkit-overflow-scrolling:touch}
+    aside{padding-bottom:env(safe-area-inset-bottom)}
+    .search-wrap input{font-size:16px;padding:10px 10px 10px 30px}
+    .open-btn{min-height:42px}
+    .seg-btn{min-height:34px}
+    .tree-dir,.tree-file{min-height:36px;font-size:13px;padding-top:8px;padding-bottom:8px}
+    .empty{min-height:calc(100dvh - 150px)}
+    .raw-edit-wrap{min-height:calc(100dvh - 170px)}
+    .raw-scroll{max-height:calc(100dvh - 158px)}
+    .fn-inspector{position:static}
+  }
+  @media (max-width:560px){
+    .topbar{gap:6px}
+    .seg-btn{padding:6px 7px;font-size:10px}
+    .top-actions{margin-left:auto;gap:6px}
+    .top-actions .segmented{order:1}
+    .export-btn{order:2;width:34px;height:34px;padding:0;justify-content:center}
+    .empty h2{font-size:20px}
+    .empty p{font-size:12.5px}
+    .empty-chips .chip{font-size:10.5px}
+    .pdf-toolbar{gap:5px;padding:6px;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain}
+    .pdf-tool{min-width:34px;height:34px}
+    .pdf-toolbar .pdf-spacer{display:none}
+    .loader-box{width:calc(100vw - 28px);padding:18px 16px 14px}
+    .toast{left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:none;transform:translateY(14px)}
+    .toast.show{transform:none}
+  }
+  @media (hover:none){
+    .open-btn:hover,.pdf-tool:hover,.call-fn:hover,.tree-file:hover,.tree-dir:hover{transform:none}
+  }
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{
       animation-duration:.001ms!important;animation-iteration-count:1!important;
@@ -881,7 +921,7 @@
 <div id="app">
   <aside id="sidebar">
     <div class="brand">
-      <div class="logo">FL</div>
+      <div class="logo"><img src="asstes/favicon.svg" alt="Folder Lens" width="32" height="32" /></div>
       <div>
         <h1>Folder Lens</h1>
         <p>local file visualizer</p>
@@ -974,6 +1014,10 @@
      ========================================================= */
   const SUPPORTED = ['css', 'js', 'sh', 'bash', 'sql', 'json', 'md', 'pdf'];
   const SUPPORTED_SET = new Set(SUPPORTED);
+  // Phones largely lack the File System Access API, so the folder picker falls
+  // back to <input webkitdirectory> or plain multi-file selection.
+  const IS_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const USES_FILE_FALLBACK = IS_TOUCH && typeof window.showDirectoryPicker !== 'function';
   const IGNORED_DIRS = new Set(['node_modules', '.git', 'vendor']);
   const EXT_META = {
     css: { label: 'CSS', name: 'Stylesheet' },
@@ -1844,7 +1888,11 @@
   async function openFolderPicker() {
     if (typeof window.showDirectoryPicker !== 'function') {
       els.fallbackInput.click();
-      toast('Folder picker unavailable — using the folder upload fallback');
+      toast(
+        IS_TOUCH
+          ? 'Pick a folder or several files — previews are built on your device'
+          : 'Folder picker unavailable — using the folder upload fallback'
+      );
       return;
     }
     try {
@@ -2828,7 +2876,9 @@
             '</div>' +
           '</div>' +
           '<div class="graph-viewport" id="graph-viewport"><div class="graph-stage" id="graph-stage"><div class="graph-loading">Rendering Mermaid diagram…</div></div></div>' +
-          '<div class="graph-hint">drag to pan · scroll to zoom · click a node to inspect it</div>' +
+          '<div class="graph-hint">' + (IS_TOUCH
+            ? 'drag to pan · pinch to zoom · tap a node to inspect it'
+            : 'drag to pan · scroll to zoom · click a node to inspect it') + '</div>' +
         '</div>' +
         '<div class="fn-inspector card" id="fn-inspector">' +
           '<div class="insp-head"><span class="kind">inspect</span><code>Select a node</code></div>' +
@@ -4020,7 +4070,7 @@
       '<div class="empty-icon">◈</div>' +
       '<h2>' + esc(title || 'Visualize your project folder') + '</h2>' +
       '<p>' + esc(message || 'Open a local folder and explore CSS, JavaScript, shell scripts, SQL, JSON, Markdown and PDFs as rich, interactive previews.') + '</p>' +
-      '<button type="button" class="btn accent" data-action="open-folder">Open Folder</button>' +
+      '<button type="button" class="btn accent" data-action="open-folder">' + (USES_FILE_FALLBACK ? 'Open Files' : 'Open Folder') + '</button>' +
       '<div class="empty-chips">' +
         '<span class="chip"><span class="ext-badge css">CSS</span> palette & live styles</span>' +
         '<span class="chip"><span class="ext-badge js">JS</span> call graph</span>' +
@@ -4030,8 +4080,10 @@
         '<span class="chip"><span class="ext-badge md">MD</span> rich preview</span>' +
         '<span class="chip"><span class="ext-badge pdf">PDF</span> page preview</span>' +
       '</div>' +
-      '<div class="empty-note">Files are read locally in your browser — nothing is uploaded.</div>' +
-      '<div class="empty-drop-note">…or drag &amp; drop a folder anywhere on this page.</div>' +
+      '<div class="empty-note">' + (USES_FILE_FALLBACK
+        ? 'On phones, select the folder or several files at once. Previews are built on your device — nothing is uploaded.'
+        : 'Files are read locally in your browser — nothing is uploaded.') + '</div>' +
+      (IS_TOUCH ? '' : '<div class="empty-drop-note">…or drag &amp; drop a folder anywhere on this page.</div>') +
     '</div>';
   }
 
@@ -4104,7 +4156,7 @@
     const cssText = appCss ? appCss.textContent : '';
     const title = (state.active ? state.active.path : 'Preview') + ' — Folder Lens snapshot';
     return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8" />\n' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1.0" />\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />\n' +
       '<title>' + esc(title) + '</title>\n' +
       '<style>\n' + cssText + '\n' + SNAPSHOT_CSS + '\n' + HLJS_THEME_CSS + '\n</style>\n' +
       '</head>\n<body>\n' + contentHtml + '\n</body>\n</html>';
