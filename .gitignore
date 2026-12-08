@@ -4,6 +4,9 @@
 !.env.example
 !.env.*.example
 .freebuff
+content
+demo cont
+test
 
 # Dependencies
 node_modules/
