@@ -1305,6 +1305,17 @@
   const CODE_HIGHLIGHT_CHARS = 200000;
   const CSV_MAX_ROWS = 1000;
   const CSV_MAX_COLS = 80;
+  // Folder safety limits: a folder can contain tens of thousands of files or
+  // huge generated bundles. Unbounded scanning, tree DOM and session writes are
+  // what exhaust memory and crash the tab (notably in Edge).
+  const MAX_SCAN_FILES = 6000;
+  const MAX_SCAN_ENTRIES = 40000;
+  const MAX_TREE_ROWS = 4000;
+  const MAX_SEARCH_ROWS = 600;
+  const MAX_TEXT_PREVIEW_BYTES = 20 * 1024 * 1024;
+  const MAX_PDF_PREVIEW_BYTES = 80 * 1024 * 1024;
+  const MAX_SESSION_FILES = 1200;
+  const MAX_SESSION_BYTES = 80 * 1024 * 1024;
   // Files without a useful extension, matched by lowercased basename.
   const SPECIAL_NAMES = {
     makefile: 'makefile', gnumakefile: 'makefile', dockerfile: 'dockerfile',
@@ -1315,7 +1326,11 @@
   // back to <input webkitdirectory> or plain multi-file selection.
   const IS_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const USES_FILE_FALLBACK = IS_TOUCH && typeof window.showDirectoryPicker !== 'function';
-  const IGNORED_DIRS = new Set(['node_modules', '.git', 'vendor']);
+  const IGNORED_DIRS = new Set([
+    'node_modules', '.git', 'vendor', '__pycache__', '.venv', 'venv',
+    'site-packages', 'dist', 'build', 'target', 'coverage', '.next', '.nuxt',
+    '.cache', '.parcel-cache', '.turbo', '.gradle', 'bower_components'
+  ]);
   const CDN = {
     acorn: 'https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.min.js',
     acornWalk: 'https://cdn.jsdelivr.net/npm/acorn-walk@8.3.2/dist/walk.js',
@@ -1538,8 +1553,13 @@
 
   async function saveFolderSession(files, rootName, dirHandle) {
     if (!files.length || state.rootName !== rootName) return;
+    if (files.length > MAX_SESSION_FILES) {
+      console.info('Folder Lens skipped session caching: folder has too many files.');
+      return;
+    }
     const records = [];
     let total = 0;
+    let tooLarge = false;
     for (let i = 0; i < files.length; i += 6) {
       const batch = files.slice(i, i + 6);
       const hydrated = await Promise.all(batch.map(async (entry) => {
@@ -1553,6 +1573,11 @@
       }));
       hydrated.forEach((item) => { if (item) records.push(item); });
       if (state.rootName !== rootName || state.files !== files) return;
+      if (total > MAX_SESSION_BYTES) { tooLarge = true; break; }
+    }
+    if (tooLarge) {
+      console.info('Folder Lens skipped session caching: folder is larger than the cache limit.');
+      return;
     }
     if (!records.length || state.rootName !== rootName || state.files !== files) return;
     records.sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }));
@@ -1627,13 +1652,13 @@
     let refreshedFromDisk = false;
     if (state.dirHandle) {
       showLoading('Restoring folder...', 'Checking for new files');
-      const freshFiles = await scanHandleWithPermission(state.dirHandle, false);
+      const freshScan = await scanHandleWithPermission(state.dirHandle, false);
       if (state.files.length) {
         hideLoading();
         return false;
       }
-      if (freshFiles && freshFiles.length) {
-        files = freshFiles;
+      if (freshScan && freshScan.files.length) {
+        files = freshScan.files;
         refreshedFromDisk = true;
       }
       hideLoading();
@@ -1953,6 +1978,8 @@
     const files = [];
     const seen = new Set();
     let visited = 0;
+    let entriesSeen = 0;
+    let truncated = false;
     let lastReport = 0;
     function report(label) {
       if (!onProgress) return;
@@ -1962,10 +1989,14 @@
       onProgress(files.length, label);
     }
     async function walk(handle, base, depth) {
-      if (depth > 24) return;
+      if (depth > 24 || truncated) return;
       const entries = [];
       try {
-        for await (const entry of handle.values()) entries.push(entry);
+        for await (const entry of handle.values()) {
+          entries.push(entry);
+          entriesSeen += 1;
+          if (entriesSeen >= MAX_SCAN_ENTRIES) { truncated = true; break; }
+        }
       } catch (e) {
         return;
       }
@@ -1974,9 +2005,11 @@
         return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
       });
       for (const entry of entries) {
+        if (truncated) return;
         if (entry.kind === 'file') {
           const ext = extOf(entry.name);
           if (!SUPPORTED_SET.has(ext)) continue;
+          if (files.length >= MAX_SCAN_FILES) { truncated = true; return; }
           const path = base + entry.name;
           if (seen.has(path)) continue;
           seen.add(path);
@@ -1997,7 +2030,8 @@
       }
     }
     await walk(dirHandle, '', 0);
-    return files;
+    report('');
+    return { files: files, truncated: truncated };
   }
 
   async function scanHandleWithPermission(handle, requestAccess) {
@@ -2062,19 +2096,25 @@
       '</button>';
   }
 
-  function dirHtml(node, depth, out) {
+  function dirHtml(node, depth, out, budget) {
     const dirs = Array.from(node.children.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     const files = node.files.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     dirs.forEach((dir) => {
+      if (budget.rows <= 0) { budget.limited = true; return; }
       const open = state.expanded.has(dir.path);
       out.push('<div class="tree-dir" data-dir="' + escAttr(dir.path) + '" style="--depth:' + depth + '" role="button" tabindex="0">' +
         '<span class="chev' + (open ? ' open' : '') + '"></span>' +
         '<span class="tname">' + esc(dir.name) + '</span>' +
         '<span class="tcount">' + (dir.count || 0) + '</span>' +
         '</div>');
-      if (open) dirHtml(dir, depth + 1, out);
+      budget.rows -= 1;
+      if (open) dirHtml(dir, depth + 1, out, budget);
     });
-    files.forEach((file) => out.push(fileRowHtml(file, depth, false)));
+    files.forEach((file) => {
+      if (budget.rows <= 0) { budget.limited = true; return; }
+      out.push(fileRowHtml(file, depth, false));
+      budget.rows -= 1;
+    });
   }
 
   function renderTree() {
@@ -2086,13 +2126,20 @@
     const scrollTop = els.tree.scrollTop;
     if (q) {
       const matches = state.files.filter((file) => file.path.toLowerCase().indexOf(q) !== -1);
+      const shown = matches.slice(0, MAX_SEARCH_ROWS);
       els.tree.innerHTML = matches.length
-        ? matches.map((file) => fileRowHtml(file, 0, true)).join('')
+        ? shown.map((file) => fileRowHtml(file, 0, true)).join('') +
+          (matches.length > shown.length
+            ? '<div class="tree-empty">Showing ' + shown.length + ' of ' + matches.length + ' matches. Type a more specific search.</div>'
+            : '')
         : '<div class="tree-empty">No files match “' + esc(state.search) + '”.</div>';
     } else {
       const out = [];
-      if (state.tree) dirHtml(state.tree, 0, out);
-      els.tree.innerHTML = out.join('');
+      const budget = { rows: MAX_TREE_ROWS, limited: false };
+      if (state.tree) dirHtml(state.tree, 0, out, budget);
+      els.tree.innerHTML = out.join('') + (budget.limited
+        ? '<div class="tree-empty">Tree limited to ' + MAX_TREE_ROWS + ' entries to keep the page responsive. Use search to find the rest.</div>'
+        : '');
     }
     els.tree.scrollTop = scrollTop;
   }
@@ -2160,12 +2207,13 @@
       stage: 'Walking directory tree'
     });
     try {
-      const files = await scanDirectoryHandle(dirHandle, (count, dir) => {
+      const scan = await scanDirectoryHandle(dirHandle, (count, dir) => {
         setLoadingDetail(
           (dir ? dir : 'Scanning folder') + ' \u00b7 ' + count + ' supported file' + (count === 1 ? '' : 's')
         );
         els.loaderStage.textContent = 'Reading ' + (dir || 'folder');
       });
+      const files = scan.files;
       setLoadingDetail('Found ' + files.length + ' supported files');
       state.dirHandle = dirHandle;
       applyLoadedFiles(files, dirHandle.name, 0);
@@ -2180,6 +2228,9 @@
         return;
       }
       await openFile(files[0], true);
+      if (scan.truncated) {
+        toast('This folder is very large — showing the first ' + files.length + ' supported files. Ignored node_modules, .git, vendor and build output.', true);
+      }
       saveFolderSession(files, dirHandle.name, dirHandle);
     } catch (err) {
       hideLoading();
@@ -2215,6 +2266,7 @@
     const seen = new Set();
     let totalSize = 0;
     all.forEach((file) => {
+      if (files.length >= MAX_SCAN_FILES) return;
       const ext = extOf(file.name);
       if (!SUPPORTED_SET.has(ext)) return;
       const rel = file.webkitRelativePath || file.name;
@@ -2263,8 +2315,8 @@
     showLoading('Refreshing folder...', 'Checking for new or changed files', {
       stage: 'Rescanning folder'
     });
-    const files = await scanHandleWithPermission(handle, true);
-    if (!files) {
+    const scan = await scanHandleWithPermission(handle, true);
+    if (!scan) {
       hideLoading();
       toast('Folder access was not granted', true);
       return;
@@ -2273,6 +2325,7 @@
       hideLoading();
       return;
     }
+    const files = scan.files;
     if (!files.length) {
       hideLoading();
       toast('No supported files found in this folder', true);
@@ -2292,7 +2345,7 @@
     const active = files.find((file) => file.path === activePath) || files[0];
     await openFile(active, true);
     saveFolderSession(files, handle.name, handle);
-    toast('Folder refreshed — ' + files.length + ' files');
+    toast('Folder refreshed — ' + files.length + ' files' + (scan.truncated ? ' (large folder, list truncated)' : ''));
   }
 
   async function closeFolder() {
@@ -2355,6 +2408,19 @@
     let readError = null;
     try {
       const handle = await file.getFile();
+      if (seq !== state.loadSeq) return;
+      const byteSize = handle.size || 0;
+      const readLimit = file.ext === 'pdf' ? MAX_PDF_PREVIEW_BYTES : MAX_TEXT_PREVIEW_BYTES;
+      if (byteSize > readLimit) {
+        state.activeText = '';
+        state.activeData = null;
+        state.lastSize = byteSize;
+        updateSidebar();
+        updateTopbar();
+        els.content.innerHTML = oversizedFilePreview(file, byteSize, readLimit);
+        hideLoading();
+        return;
+      }
       if (file.ext === 'pdf') data = await handle.arrayBuffer();
       else text = await handle.text();
     } catch (err) {
@@ -2459,6 +2525,23 @@
         '<strong>This file is too large for a visual preview</strong>' +
         '<p>' + fmtBytes(text.length) + ' is above the ' + fmtBytes(MAX_VISUAL_CHARS) + ' visual-preview limit. The structured view is skipped to keep the tab responsive; the complete text is still available in Raw Source Code.</p>' +
         '<div class="alert-act" style="margin-top:10px"><button type="button" class="btn accent" data-action="show-source">Open Raw Source Code</button></div>' +
+      '</div></div>';
+  }
+
+  // Reads itself are safe only up to a point: file.text() / arrayBuffer() on a
+  // multi-hundred-megabyte file allocates the whole buffer and can kill the tab.
+  function oversizedFilePreview(file, size, limit) {
+    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase(), badge: 'code', name: 'File' };
+    return '<div class="page-head">' +
+        '<div>' +
+          '<h2><span class="ext-badge ' + (meta.badge || 'code') + '">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2>' +
+          '<p class="sub">' + esc(file.path) + '</p>' +
+        '</div>' +
+        '<div class="code-meta"><span>' + esc(meta.name || 'File') + '</span><span>' + fmtBytes(size) + '</span></div>' +
+      '</div>' +
+      '<div class="alert alert-info"><span class="a-ico">i</span><div>' +
+        '<strong>This file is too large to preview safely</strong>' +
+        '<p>' + fmtBytes(size) + ' exceeds the ' + fmtBytes(limit) + ' preview limit. Opening it here could exhaust memory and crash the page, so the preview was skipped. Open the file in a desktop editor or convert it to a smaller export first.</p>' +
       '</div></div>';
   }
 
