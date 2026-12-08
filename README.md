@@ -4,19 +4,21 @@
 
 **Open a local folder. See your project clearly.**
 
-A single HTML file that turns any folder on your disk into a dark, interactive project browser for CSS, JavaScript, shell scripts, SQL, JSON, Markdown, and PDFs. No build step, no backend, nothing uploaded.
+A single HTML file that turns any folder on your disk into a dark, interactive project browser for source code in almost any language, plus CSV, XML, config, Markdown, and PDFs. No build step, no backend, nothing uploaded.
 
 ![Single file](https://img.shields.io/badge/build-none-2ea44f)
 ![No backend](https://img.shields.io/badge/backend-none-0ea5e9)
 ![Local only](https://img.shields.io/badge/files-stay%20local-8b5cf6)
 
-**[Open the hosted app →](https://folder-lens.pages.dev/)** · [Daily workflow](#using-the-hosted-app-for-daily-work) · [Features](#features) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
+**[Open the hosted app →](https://folder-lens.pages.dev/)** · [Daily workflow](#using-the-hosted-app-for-daily-work) · [Features](#features) · [Supported files](#supported-files) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
 
 </div>
 
 ---
 
 Folder Lens is a static web app for looking at a project without opening an editor. Pick a folder, click a file, and get a purpose-built view: a CSS token palette, a JavaScript call graph, SQL tables, a JSON tree, rendered Markdown, or page-by-page PDF pages. Files are read directly by your browser — there is no upload endpoint, account, analytics, or server-side processing.
+
+It handles C, C++, Java, Python, Ruby, Go, Rust, TypeScript, shell, SQL, XML/HTML, YAML/TOML, CSV and dozens more, with rich visualizers for the formats that deserve one and syntax-highlighted code for everything else.
 
 The repository is deliberately small: [`index.html`](index.html) contains the entire application (markup, styles, and logic), and [`assets/`](assets) holds the favicons, web app manifest, and social preview images used by the page and its metadata.
 
@@ -53,7 +55,7 @@ That's it. On later visits it restores the last folder and file from IndexedDB, 
 
 - Browsers cannot reopen a folder silently after a full restart. Folder Lens restores the cached snapshot and shows **Refresh**; one click re-requests access and rescans.
 - Changes made outside the browser (git checkout, a build, another editor) are not watched live — press **Refresh**.
-- The file tree lists supported files only: `.css`, `.js`, `.sh`, `.bash`, `.sql`, `.json`, `.md`, `.pdf`. `node_modules`, `.git`, and `vendor` are skipped. Images, office documents, and source files in other languages will not appear.
+- The file tree lists supported files only — see [Supported files](#supported-files). `node_modules`, `.git`, and `vendor` are skipped. Images, office documents, and archives will not appear.
 - Editing through the browser writes real files. There is no undo beyond your editor's or VCS's history, so commit or stash before bulk edits.
 - On a phone or tablet you can still open files for a quick look (via the file picker), but saving back to disk and folder-wide access are desktop-only.
 
@@ -74,6 +76,8 @@ Everything happens on your machine: a folder is read through the File System Acc
 | **JSON** | Collapsible box hierarchy for nested objects and arrays, with typed leaf values |
 | **Markdown** | GitHub-flavored rendering with headings, tables, task lists, quotes, and syntax-highlighted code |
 | **PDF** | Page-by-page canvas rendering with zoom, fit-to-width, page labels, and lazy loading |
+| **CSV / TSV** | Delimited table preview with sticky headers, numeric alignment, and row/column counts |
+| **Any other code file** (C, C++, Java, Python, Ruby, Go, Rust, TypeScript, XML, YAML, …) | Syntax-highlighted source with a line-number gutter and file stats |
 
 Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript and shell graphs. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
 
@@ -134,6 +138,27 @@ Two deployment notes:
 | Resize the sidebar | Drag the divider, or focus it and use <kbd>←</kbd>/<kbd>→</kbd> |
 | Reset sidebar width | Double-click the divider (or <kbd>Home</kbd> while focused) |
 | Inspect a function | Click a node in a JavaScript or shell graph |
+
+## Supported files
+
+Folder Lens discovers files by extension, plus a few well-known extensionless build files. Everything below opens in the visual preview; entries with a dedicated view are noted.
+
+| Group | Extensions | Preview |
+| --- | --- | --- |
+| Stylesheets | `css`, `scss`, `sass`, `less`, `styl` | CSS palette for `.css`; highlighted code otherwise |
+| JavaScript / TypeScript | `js`, `mjs`, `cjs`, `jsx`, `ts`, `tsx` | Call graph for `.js`/`.mjs`/`.cjs`; highlighted code otherwise |
+| Shell | `sh`, `bash`, `zsh`, `fish`, `ps1`, `bat`, `cmd` | Shell overview for `.sh`/`.bash`; highlighted code otherwise |
+| Query | `sql` | Schema, keys, constraints, and rows |
+| Systems & compiled | `c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `hxx`, `cs`, `java`, `kt`, `kts`, `scala`, `groovy`, `gradle`, `go`, `rs`, `swift`, `m`, `mm`, `dart`, `lua`, `pl`, `pm`, `r`, `jl`, `hs`, `erl`, `ex`, `exs`, `clj`, `cljs`, `php`, `rb`, `py`, `pyw`, `nim`, `zig`, `asm`, `s`, `sol`, `f`, `f90`, `vb`, `pas` | Syntax-highlighted code |
+| Markup & templates | `html`, `htm`, `xhtml`, `xml`, `svg`, `xsl`, `xslt`, `xsd`, `vue`, `svelte`, `astro`, `hbs`, `ejs`, `pug`, `twig` | Syntax-highlighted code |
+| Data & config | `json`, `jsonc`, `json5`, `yaml`, `yml`, `toml`, `ini`, `cfg`, `conf`, `properties`, `graphql`, `gql`, `proto`, `diff`, `patch`, `txt`, `log` | JSON tree for `.json`; highlighted code otherwise |
+| Typesetting | `tex` | Syntax-highlighted LaTeX |
+| Spreadsheets | `csv`, `tsv` | Table preview (delimiter auto-detected) |
+| Documentation | `md`, `markdown`, `mdx` | Rendered Markdown |
+| PDF | `pdf` | Page-by-page preview |
+| Build files | `mk`, `Makefile`, `GNUmakefile`, `Dockerfile`, `CMakeLists.txt`, `Rakefile`, `Gemfile`, `Vagrantfile`, `Brewfile`, `Jenkinsfile`, `Procfile` | Syntax-highlighted code |
+
+Files with any other extension are not listed in the tree. Binary formats (images, archives, office documents) are intentionally excluded, and PDFs are the only binary format previewed.
 
 ## Browser support and permissions
 

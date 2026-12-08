@@ -1,7 +1,7 @@
 {
   "name": "Folder Lens — Local File Visualizer",
   "short_name": "Folder Lens",
-  "description": "Open a local folder in your browser and preview CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files. Single HTML file, no build step, nothing uploaded.",
+  "description": "Open a local folder in your browser and preview source code, CSV, XML, config, Markdown and PDF files. Single HTML file, no build step, nothing uploaded.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

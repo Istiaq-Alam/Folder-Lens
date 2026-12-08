@@ -11,7 +11,7 @@
      Scrapers require absolute URLs, so update these if the
      deployment moves to another domain.
      ========================================================= -->
-<meta name="description" content="Folder Lens previews CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files from any local folder. Single HTML file, no build step, nothing uploaded." />
+<meta name="description" content="Folder Lens previews source code in most languages, plus CSV, XML, config, Markdown and PDF files from any local folder. One HTML file, no uploads." />
 <meta name="author" content="Folder Lens" />
 <meta name="theme-color" content="#0a0c10" />
 <meta name="color-scheme" content="dark" />
@@ -22,7 +22,7 @@
 <meta property="og:site_name" content="Folder Lens" />
 <meta property="og:locale" content="en_US" />
 <meta property="og:title" content="Folder Lens — Local File Visualizer" />
-<meta property="og:description" content="Folder Lens previews CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files from any local folder. Single HTML file, no build step, nothing uploaded." />
+<meta property="og:description" content="Folder Lens previews source code in most languages, plus CSV, XML, config, Markdown and PDF files from any local folder. One HTML file, no uploads." />
 <meta property="og:url" content="https://folder-lens.pages.dev/" />
 <meta property="og:image" content="https://folder-lens.pages.dev/assets/og-image.png" />
 <meta property="og:image:secure_url" content="https://folder-lens.pages.dev/assets/og-image.png" />
@@ -35,7 +35,7 @@
 <!-- Replace @folderlens with the project's real X/Twitter handle (or remove this tag if there is none). -->
 <meta name="twitter:site" content="@folderlens" />
 <meta name="twitter:title" content="Folder Lens — Local File Visualizer" />
-<meta name="twitter:description" content="Folder Lens previews CSS, JavaScript, shell, SQL, JSON, Markdown and PDF files from any local folder. Single HTML file, no build step, nothing uploaded." />
+<meta name="twitter:description" content="Folder Lens previews source code in most languages, plus CSV, XML, config, Markdown and PDF files from any local folder. One HTML file, no uploads." />
 <meta name="twitter:image" content="https://folder-lens.pages.dev/assets/twitter-card.png" />
 <meta name="twitter:image:alt" content="Folder Lens — open a local folder, see your project clearly." />
 
@@ -221,6 +221,12 @@
   .ext-badge.pdf{background:#dc262633;color:#fca5a5;border:1px solid #ef444440}
   .ext-badge.sh{background:#0d948833;color:#5eead4;border:1px solid #14b8a640}
   .ext-badge.bash{background:#0d948833;color:#5eead4;border:1px solid #14b8a640}
+  .ext-badge.code{background:#33415566;color:#cbd5e1;border:1px solid #47556970}
+  .ext-badge.sys{background:#1d4ed826;color:#bfdbfe;border:1px solid #3b82f645}
+  .ext-badge.markup{background:#b4530926;color:#fdba74;border:1px solid #f9731645}
+  .ext-badge.data{background:#0f766e2e;color:#5eead4;border:1px solid #14b8a645}
+  .ext-badge.style{background:#be185d2b;color:#f9a8d4;border:1px solid #ec489945}
+  .ext-badge.script{background:#a162072b;color:#fcd34d;border:1px solid #f59e0b45}
   .tree-empty{padding:18px 12px;font-size:11.5px;color:var(--dim);text-align:center;line-height:1.6}
   .sidebar-foot{
     flex:0 0 auto;border-top:1px solid var(--border-soft);padding:10px 16px;
@@ -835,6 +841,34 @@
     color:#d4d4d8;white-space:pre;flex:1;min-width:0;tab-size:2;
   }
   .raw-code code{font-family:inherit}
+  .code-meta{
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:10.5px;color:var(--dim);
+  }
+  .code-meta span{
+    padding:3px 8px;border:1px solid var(--border);border-radius:999px;background:#10151b;white-space:nowrap;
+  }
+  .code-note,.page-foot-note{
+    margin-top:12px;padding:10px 13px;border:1px solid var(--border);border-radius:8px;
+    background:#0d1117;color:var(--dim);font-family:var(--mono);font-size:11px;line-height:1.6;
+  }
+  .page-foot-note{border-style:dashed}
+  .code-note b,.page-foot-note b{color:var(--muted);font-weight:700}
+  .csv-card{overflow:hidden}
+  .csv-scroll{overflow:auto;max-height:calc(100vh - 190px)}
+  .csv-table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:11.5px}
+  .csv-table th,.csv-table td{
+    padding:7px 12px;border-bottom:1px solid #171c23;border-right:1px solid #14191f;
+    text-align:left;white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis;
+  }
+  .csv-table th{
+    position:sticky;top:0;z-index:2;background:#131920;color:#d7dee8;
+    font-weight:700;letter-spacing:.2px;
+  }
+  .csv-table td{color:#b7c0cc}
+  .csv-table td.num{text-align:right;color:#8ecdf7}
+  .csv-table tbody tr:nth-child(even){background:#0b0f14}
+  .csv-table tbody tr:hover{background:#101a24}
 
   /* ---------- Responsive ---------- */
   @media (max-width:1220px){
@@ -945,7 +979,7 @@
         <input id="search-input" type="search" placeholder="Filter files…" autocomplete="off" spellcheck="false" />
       </div>
       <div id="tree">
-        <div class="tree-empty">No folder open yet.<br />Supported: .css · .js · .sh · .bash · .sql · .json · .md · .pdf</div>
+        <div class="tree-empty">No folder open yet.<br />Code · markup · data · config · CSV · PDF</div>
       </div>
     </div>
     <div class="sidebar-foot">
@@ -981,7 +1015,7 @@
 </div>
 
 <input type="file" id="fallback-input" webkitdirectory directory multiple hidden />
-<div class="drop-hint" aria-hidden="true"><b>Drop a folder</b><span>CSS · JS · Shell · SQL · JSON · Markdown · PDF</span></div>
+<div class="drop-hint" aria-hidden="true"><b>Drop a folder</b><span>C · C++ · Java · Ruby · XML · CSV · JSON · PDF</span></div>
 <div class="overlay indeterminate" id="overlay" role="status" aria-live="polite">
   <div class="loader-box">
     <div class="loader-head">
@@ -1013,29 +1047,143 @@
   /* =========================================================
      Constants, state, utilities
      ========================================================= */
-  const SUPPORTED = ['css', 'js', 'sh', 'bash', 'sql', 'json', 'md', 'pdf'];
+  // Extension registry. `kind` selects the preview renderer, `hl` is the
+  // highlight.js language id, and `badge` picks the badge colour family.
+  const lang = (label, name, hl, badge, kind) => ({
+    label: label, name: name, hl: hl || 'plaintext', badge: badge || 'code', kind: kind || 'code'
+  });
+  const EXT_META = {
+    /* --- Purpose-built visual previews --- */
+    css: lang('CSS', 'Stylesheet', 'css', 'css', 'css'),
+    js: lang('JS', 'JavaScript', 'javascript', 'js', 'js'),
+    mjs: lang('MJS', 'JavaScript module', 'javascript', 'js', 'js'),
+    cjs: lang('CJS', 'JavaScript (CommonJS)', 'javascript', 'js', 'js'),
+    sh: lang('SH', 'Shell script', 'bash', 'sh', 'shell'),
+    bash: lang('BASH', 'Bash script', 'bash', 'bash', 'shell'),
+    sql: lang('SQL', 'SQL script', 'sql', 'sql', 'sql'),
+    json: lang('JSON', 'JSON data', 'json', 'json', 'json'),
+    md: lang('MD', 'Markdown', 'markdown', 'md', 'md'),
+    markdown: lang('MD', 'Markdown', 'markdown', 'md', 'md'),
+    pdf: lang('PDF', 'PDF document', null, 'pdf', 'pdf'),
+
+    /* --- Spreadsheets --- */
+    csv: lang('CSV', 'Comma-separated values', null, 'data', 'csv'),
+    tsv: lang('TSV', 'Tab-separated values', null, 'data', 'csv'),
+
+    /* --- General-purpose languages --- */
+    c: lang('C', 'C source', 'c', 'sys'),
+    h: lang('H', 'C/C++ header', 'c', 'sys'),
+    cpp: lang('C++', 'C++ source', 'cpp', 'sys'),
+    cc: lang('C++', 'C++ source', 'cpp', 'sys'),
+    cxx: lang('C++', 'C++ source', 'cpp', 'sys'),
+    hpp: lang('HPP', 'C++ header', 'cpp', 'sys'),
+    hh: lang('HH', 'C++ header', 'cpp', 'sys'),
+    hxx: lang('HXX', 'C++ header', 'cpp', 'sys'),
+    cs: lang('C#', 'C# source', 'csharp', 'sys'),
+    java: lang('JAVA', 'Java source', 'java', 'sys'),
+    kt: lang('KT', 'Kotlin source', 'kotlin', 'sys'),
+    kts: lang('KTS', 'Kotlin script', 'kotlin', 'sys'),
+    scala: lang('SCALA', 'Scala source', 'scala', 'sys'),
+    groovy: lang('GRVY', 'Groovy source', 'groovy', 'sys'),
+    gradle: lang('GRDL', 'Gradle build script', 'groovy', 'sys'),
+    go: lang('GO', 'Go source', 'go', 'sys'),
+    rs: lang('RS', 'Rust source', 'rust', 'sys'),
+    swift: lang('SWIFT', 'Swift source', 'swift', 'sys'),
+    m: lang('M', 'Objective-C source', 'objectivec', 'sys'),
+    mm: lang('MM', 'Objective-C++ source', 'objectivec', 'sys'),
+    dart: lang('DART', 'Dart source', 'dart', 'sys'),
+    lua: lang('LUA', 'Lua source', 'lua', 'sys'),
+    pl: lang('PL', 'Perl source', 'perl', 'sys'),
+    pm: lang('PM', 'Perl module', 'perl', 'sys'),
+    r: lang('R', 'R source', 'r', 'sys'),
+    jl: lang('JL', 'Julia source', 'julia', 'sys'),
+    hs: lang('HS', 'Haskell source', 'haskell', 'sys'),
+    erl: lang('ERL', 'Erlang source', 'erlang', 'sys'),
+    ex: lang('EX', 'Elixir source', 'elixir', 'sys'),
+    exs: lang('EXS', 'Elixir script', 'elixir', 'sys'),
+    clj: lang('CLJ', 'Clojure source', 'clojure', 'sys'),
+    cljs: lang('CLJS', 'ClojureScript', 'clojure', 'sys'),
+    php: lang('PHP', 'PHP source', 'php', 'sys'),
+    rb: lang('RB', 'Ruby source', 'ruby', 'sys'),
+    py: lang('PY', 'Python source', 'python', 'sys'),
+    pyw: lang('PYW', 'Python source', 'python', 'sys'),
+    nim: lang('NIM', 'Nim source', 'nim', 'sys'),
+    zig: lang('ZIG', 'Zig source', 'zig', 'sys'),
+    asm: lang('ASM', 'Assembly', 'x86asm', 'sys'),
+    s: lang('S', 'Assembly', 'x86asm', 'sys'),
+    sol: lang('SOL', 'Solidity contract', 'solidity', 'sys'),
+    f: lang('F', 'Fortran source', 'fortran', 'sys'),
+    f90: lang('F90', 'Fortran source', 'fortran', 'sys'),
+    vb: lang('VB', 'Visual Basic', 'vbnet', 'sys'),
+    pas: lang('PAS', 'Pascal source', 'delphi', 'sys'),
+    tex: lang('TEX', 'LaTeX source', 'latex', 'sys'),
+
+    /* --- Markup, templates, styles --- */
+    html: lang('HTML', 'HTML document', 'xml', 'markup'),
+    htm: lang('HTM', 'HTML document', 'xml', 'markup'),
+    xhtml: lang('XHTML', 'XHTML document', 'xml', 'markup'),
+    xml: lang('XML', 'XML document', 'xml', 'markup'),
+    svg: lang('SVG', 'SVG image', 'xml', 'markup'),
+    xsl: lang('XSL', 'XSL stylesheet', 'xml', 'markup'),
+    xslt: lang('XSLT', 'XSLT stylesheet', 'xml', 'markup'),
+    xsd: lang('XSD', 'XML schema', 'xml', 'markup'),
+    vue: lang('VUE', 'Vue component', 'xml', 'markup'),
+    svelte: lang('SVELTE', 'Svelte component', 'xml', 'markup'),
+    astro: lang('ASTRO', 'Astro component', 'xml', 'markup'),
+    hbs: lang('HBS', 'Handlebars template', 'handlebars', 'markup'),
+    ejs: lang('EJS', 'EJS template', 'xml', 'markup'),
+    pug: lang('PUG', 'Pug template', 'pug', 'markup'),
+    twig: lang('TWIG', 'Twig template', 'twig', 'markup'),
+    scss: lang('SCSS', 'Sass (SCSS)', 'scss', 'style'),
+    sass: lang('SASS', 'Sass', 'scss', 'style'),
+    less: lang('LESS', 'Less', 'less', 'style'),
+    styl: lang('STYL', 'Stylus', 'stylus', 'style'),
+
+    /* --- Data, config, docs --- */
+    jsonc: lang('JSONC', 'JSON with comments', 'json', 'json'),
+    json5: lang('JSON5', 'JSON5 data', 'json', 'json'),
+    yaml: lang('YAML', 'YAML config', 'yaml', 'data'),
+    yml: lang('YML', 'YAML config', 'yaml', 'data'),
+    toml: lang('TOML', 'TOML config', 'ini', 'data'),
+    ini: lang('INI', 'INI config', 'ini', 'data'),
+    cfg: lang('CFG', 'Config file', 'ini', 'data'),
+    conf: lang('CONF', 'Config file', 'ini', 'data'),
+    properties: lang('PROP', 'Properties file', 'properties', 'data'),
+    txt: lang('TXT', 'Text file', 'plaintext', 'data'),
+    log: lang('LOG', 'Log file', 'plaintext', 'data'),
+    diff: lang('DIFF', 'Diff', 'diff', 'data'),
+    patch: lang('PATCH', 'Patch', 'diff', 'data'),
+    graphql: lang('GQL', 'GraphQL schema', 'graphql', 'data'),
+    gql: lang('GQL', 'GraphQL schema', 'graphql', 'data'),
+    proto: lang('PROTO', 'Protocol Buffers', 'protobuf', 'data'),
+    mdx: lang('MDX', 'MDX document', 'markdown', 'md', 'md'),
+
+    /* --- Extensionless build files (see SPECIAL_NAMES) --- */
+    makefile: lang('MAKE', 'Makefile', 'makefile', 'script'),
+    dockerfile: lang('DOCK', 'Dockerfile', 'dockerfile', 'script'),
+    cmake: lang('CMAKE', 'CMake build script', 'cmake', 'script'),
+    mk: lang('MK', 'Makefile include', 'makefile', 'script')
+  };
+  const SUPPORTED = Object.keys(EXT_META);
   const SUPPORTED_SET = new Set(SUPPORTED);
+  // Files without a useful extension, matched by lowercased basename.
+  const SPECIAL_NAMES = {
+    makefile: 'makefile', gnumakefile: 'makefile', dockerfile: 'dockerfile',
+    'cmakelists.txt': 'cmake', rakefile: 'rb', gemfile: 'rb', vagrantfile: 'rb',
+    brewfile: 'rb', jenkinsfile: 'groovy', procfile: 'txt'
+  };
   // Phones largely lack the File System Access API, so the folder picker falls
   // back to <input webkitdirectory> or plain multi-file selection.
   const IS_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const USES_FILE_FALLBACK = IS_TOUCH && typeof window.showDirectoryPicker !== 'function';
   const IGNORED_DIRS = new Set(['node_modules', '.git', 'vendor']);
-  const EXT_META = {
-    css: { label: 'CSS', name: 'Stylesheet' },
-    js: { label: 'JS', name: 'JavaScript' },
-    sh: { label: 'SH', name: 'Shell Script' },
-    bash: { label: 'BASH', name: 'Bash Script' },
-    sql: { label: 'SQL', name: 'SQL Script' },
-    json: { label: 'JSON', name: 'JSON Data' },
-    md: { label: 'MD', name: 'Markdown' },
-    pdf: { label: 'PDF', name: 'PDF Document' }
-  };
   const CDN = {
     acorn: 'https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.min.js',
     acornWalk: 'https://cdn.jsdelivr.net/npm/acorn-walk@8.3.2/dist/walk.js',
     mermaid: 'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js',
     marked: 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
     hljs: 'https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/highlight.min.js',
+    hljsLanguages: 'https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/languages/',
     pdfjs: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
     pdfjsWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
   };
@@ -1142,6 +1290,8 @@
   const escAttr = esc;
 
   function extOf(name) {
+    const whole = String(name).toLowerCase();
+    if (SPECIAL_NAMES[whole]) return SPECIAL_NAMES[whole];
     const i = String(name).lastIndexOf('.');
     return i < 0 ? '' : String(name).slice(i + 1).toLowerCase();
   }
@@ -1590,6 +1740,18 @@
     return window.hljs || null;
   }
 
+  // The default highlight.js bundle only carries the common languages, so load
+  // extra grammars (C++, Ruby, Java, ... are common; Zig, CMake, ... are not)
+  // on demand and fall back to unhighlighted text if one is unavailable.
+  async function ensureHljsLanguage(id) {
+    const hljs = await ensureHljs();
+    if (!hljs || !id || hljs.getLanguage(id)) return hljs;
+    try {
+      await loadScriptOnce('hljs-lang-' + id, CDN.hljsLanguages + id + '.min.js');
+    } catch (err) { /* fall back to plain text */ }
+    return hljs;
+  }
+
   async function ensurePdfJs() {
     if (!window.pdfjsLib) {
       await loadScriptOnce('pdfjs', CDN.pdfjs);
@@ -1751,11 +1913,11 @@
   }
 
   function fileRowHtml(file, depth, showPath) {
-    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase() };
+    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase(), badge: 'code' };
     const active = state.active && state.active.path === file.path ? ' active' : '';
     const dir = showPath ? file.path.slice(0, Math.max(0, file.path.length - file.name.length)) : '';
     return '<button type="button" class="tree-file' + active + '" data-file="' + escAttr(file.path) + '" title="' + escAttr(file.path) + '" style="--depth:' + depth + '">' +
-      '<span class="ext-badge ' + file.ext + '">' + esc(meta.label) + '</span>' +
+      '<span class="ext-badge ' + (meta.badge || file.ext) + '">' + esc(meta.label) + '</span>' +
       '<span class="tname">' + esc(file.name) + '</span>' +
       (showPath && dir ? '<span class="tpath">' + esc(dir) + '</span>' : '') +
       '</button>';
@@ -1778,7 +1940,7 @@
 
   function renderTree() {
     if (!state.files.length) {
-      els.tree.innerHTML = '<div class="tree-empty">No folder open yet.<br />Supported: .css · .js · .sh · .bash · .sql · .json · .md · .pdf</div>';
+      els.tree.innerHTML = '<div class="tree-empty">No folder open yet.<br />Code · markup · data · config · CSV · PDF</div>';
       return;
     }
     const q = state.search.trim().toLowerCase();
@@ -1873,7 +2035,7 @@
         renderEmpty();
         els.content.innerHTML = emptyHtml(
           'No supported files found',
-          'This folder does not contain any .css, .js, .sh, .bash, .sql, .json, .md or .pdf files. Try another folder — nested folders are scanned, while node_modules, .git and vendor are skipped.'
+          'This folder does not contain any supported files. Folder Lens previews source code in most languages, plus markup, config, data, CSV and PDF files. Nested folders are scanned; node_modules, .git and vendor are skipped.'
         );
         hideLoading();
         return;
@@ -1945,7 +2107,7 @@
       renderEmpty();
       els.content.innerHTML = emptyHtml(
         'No supported files in that selection',
-        'Pick a folder containing .css, .js, .sh, .bash, .sql, .json, .md or .pdf files.'
+        'Pick a folder containing source code, markup, config, data, CSV or PDF files.'
       );
       return;
     }
@@ -2098,27 +2260,30 @@
     }
     const file = state.active;
     const text = state.activeText;
+    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase(), name: 'File', kind: 'code' };
     els.content.innerHTML = '';
     if (state.view === 'source') {
       els.content.innerHTML = file.ext === 'pdf' ? pdfSourceNotice(file) : rawSourceHtml(file, text);
       return;
     }
-    if (file.ext === 'css') {
+    if (meta.kind === 'css') {
       els.content.innerHTML = renderCss(text, file);
-    } else if (file.ext === 'js') {
+    } else if (meta.kind === 'js') {
       await renderJs(text, file, seq);
-    } else if (file.ext === 'sh' || file.ext === 'bash') {
+    } else if (meta.kind === 'shell') {
       await renderShell(text, file, seq);
-    } else if (file.ext === 'sql') {
+    } else if (meta.kind === 'sql') {
       els.content.innerHTML = renderSql(text, file);
-    } else if (file.ext === 'json') {
+    } else if (meta.kind === 'json') {
       els.content.innerHTML = renderJson(text, file);
-    } else if (file.ext === 'md') {
+    } else if (meta.kind === 'md') {
       await renderMarkdown(text, file, seq);
-    } else if (file.ext === 'pdf') {
+    } else if (meta.kind === 'pdf') {
       await renderPdf(state.activeData, file, seq);
+    } else if (meta.kind === 'csv') {
+      els.content.innerHTML = renderCsv(text, file);
     } else {
-      els.content.innerHTML = rawSourceHtml(file, text);
+      await renderCode(text, file, seq);
     }
   }
 
@@ -2147,7 +2312,7 @@
     return '' +
       '<div class="raw-card card">' +
         '<div class="raw-head">' +
-          '<span class="ext-badge ' + file.ext + '">' + esc((EXT_META[file.ext] || { label: file.ext }).label) + '</span>' +
+          '<span class="ext-badge ' + ((EXT_META[file.ext] || {}).badge || file.ext) + '">' + esc((EXT_META[file.ext] || { label: file.ext.toUpperCase() }).label) + '</span>' +
           '<span class="mono" style="font-size:11.5px">' + esc(file.path) + '</span>' +
           (editing ? '<span class="raw-editing-badge">EDITING</span>' : '') +
           '<span class="grow"></span>' +
@@ -2861,7 +3026,7 @@
     }
 
     const pageHead = '<div class="page-head">' +
-      '<div><h2><span class="ext-badge js">JS</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+      '<div><h2><span class="ext-badge js">' + esc((EXT_META[file.ext] || { label: 'JS' }).label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
       statsChips +
     '</div>';
 
@@ -3798,6 +3963,134 @@
     '</div>';
   }
 
+  /* Generic code preview for every supported text language without a
+     dedicated visualiser: highlighted source with a stable line gutter. */
+  async function renderCode(text, file, seq) {
+    const meta = EXT_META[file.ext] || { label: file.ext.toUpperCase(), name: 'Source file', hl: 'plaintext', badge: 'code' };
+    const lines = String(text).split('\n');
+    const gutter = [];
+    for (let i = 1; i <= lines.length; i += 1) gutter.push(i);
+    // Skip highlighting for very large files so the preview stays responsive.
+    const tooLarge = text.length > 400000;
+
+    els.content.innerHTML =
+      '<div class="page-head">' +
+        '<div>' +
+          '<h2><span class="ext-badge ' + meta.badge + '">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2>' +
+          '<p class="sub">' + esc(file.path) + '</p>' +
+        '</div>' +
+        '<div class="code-meta">' +
+          '<span>' + esc(meta.name) + '</span>' +
+          '<span>' + fmtNumber(lines.length) + ' lines</span>' +
+          '<span>' + fmtBytes(text.length) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="raw-card card code-card">' +
+        '<div class="raw-scroll">' +
+          '<div class="raw-gutter">' + esc(gutter.join('\n')) + '</div>' +
+          '<pre class="raw-code"><code class="language-' + escAttr(meta.hl) + '">' + esc(text) + '</code></pre>' +
+        '</div>' +
+      '</div>' +
+      (tooLarge
+        ? '<div class="code-note">This file is ' + fmtBytes(text.length) + ', so syntax highlighting was skipped. Use <b>Raw Source Code</b> to read or edit the full text.</div>'
+        : '<div class="page-foot-note">View is read-only. Switch to <b>Raw Source Code</b> to copy or edit this file.</div>');
+
+    if (tooLarge) return;
+    const hljs = await ensureHljsLanguage(meta.hl);
+    if (!hljs || seq !== state.loadSeq) return;
+    const block = els.content.querySelector('.raw-code code');
+    if (!block || !hljs.getLanguage(meta.hl)) return;
+    try {
+      block.innerHTML = hljs.highlight(text, { language: meta.hl, ignoreIllegals: true }).value;
+      block.classList.add('hljs');
+    } catch (err) { /* unhighlighted text remains readable */ }
+  }
+
+  function detectCsvDelimiter(text) {
+    const firstLine = String(text).split(/\r?\n/).find((line) => line.trim()) || '';
+    let best = ',';
+    let bestCount = 0;
+    [',', ';', '\t', '|'].forEach((delimiter) => {
+      const count = firstLine.split(delimiter).length - 1;
+      if (count > bestCount) { best = delimiter; bestCount = count; }
+    });
+    return best;
+  }
+
+  function parseDelimited(text, delimiter) {
+    const rows = [];
+    let row = [];
+    let value = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') { value += '"'; i += 1; }
+          else quoted = false;
+        } else {
+          value += ch;
+        }
+      } else if (ch === '"') {
+        quoted = true;
+      } else if (ch === delimiter) {
+        row.push(value);
+        value = '';
+      } else if (ch === '\n') {
+        row.push(value);
+        rows.push(row);
+        row = [];
+        value = '';
+      } else if (ch !== '\r') {
+        value += ch;
+      }
+    }
+    if (value !== '' || row.length) { row.push(value); rows.push(row); }
+    return rows;
+  }
+
+  function renderCsv(text, file) {
+    const delimiter = detectCsvDelimiter(text);
+    const allRows = parseDelimited(text, delimiter).filter((row) => row.some((cell) => String(cell).trim() !== ''));
+    const delimiterName = delimiter === '\t' ? 'tab' : delimiter;
+    const badge = (EXT_META[file.ext] || { label: 'CSV' }).label;
+    const pageHead =
+      '<div class="page-head">' +
+        '<div>' +
+          '<h2><span class="ext-badge data">' + esc(badge) + '</span> ' + esc(file.name) + '</h2>' +
+          '<p class="sub">' + esc(file.path) + '</p>' +
+        '</div>' +
+        '<div class="code-meta">' +
+          '<span>' + fmtNumber(allRows.length) + ' rows</span>' +
+          '<span>' + fmtNumber(allRows.reduce((max, row) => Math.max(max, row.length), 0)) + ' columns</span>' +
+          '<span>delimiter “' + esc(delimiterName) + '”</span>' +
+        '</div>' +
+      '</div>';
+
+    if (!allRows.length) {
+      return pageHead + '<div class="card" style="padding:28px;text-align:center;color:var(--dim);font-family:var(--mono);font-size:12px">No rows to display.</div>';
+    }
+
+    const header = allRows[0];
+    const body = allRows.slice(1, 1001);
+    const numeric = /^-?\d+(\.\d+)?$/;
+    const headHtml = '<tr>' + header.map((cell) => '<th>' + esc(cell) + '</th>').join('') + '</tr>';
+    const bodyHtml = body.map((row) => '<tr>' + header.map((_, index) => {
+      const cell = row[index] == null ? '' : row[index];
+      const align = numeric.test(cell.trim()) ? ' class="num"' : '';
+      return '<td' + align + '>' + esc(cell) + '</td>';
+    }).join('') + '</tr>').join('');
+    const truncated = allRows.length > 1001;
+
+    return pageHead +
+      '<div class="card csv-card">' +
+        '<div class="csv-scroll"><table class="csv-table"><thead>' + headHtml + '</thead><tbody>' + bodyHtml + '</tbody></table></div>' +
+      '</div>' +
+      (truncated
+        ? '<div class="code-note">Showing the first 1,000 data rows of ' + fmtNumber(allRows.length - 1) + '. Open <b>Raw Source Code</b> for the complete file.</div>'
+        : '<div class="page-foot-note">Read-only table preview. Open <b>Raw Source Code</b> to edit the delimited text.</div>');
+  }
+
   function renderJson(text, file) {
     const headStart = '<div class="page-head">' +
       '<div><h2><span class="ext-badge json">JSON</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>';
@@ -4070,14 +4363,17 @@
     return '<div class="empty">' +
       '<div class="empty-icon">◈</div>' +
       '<h2>' + esc(title || 'Visualize your project folder') + '</h2>' +
-      '<p>' + esc(message || 'Open a local folder and explore CSS, JavaScript, shell scripts, SQL, JSON, Markdown and PDFs as rich, interactive previews.') + '</p>' +
+      '<p>' + esc(message || 'Open a local folder and explore code in almost any language, plus markup, config, CSV, JSON, Markdown and PDFs as readable, interactive previews.') + '</p>' +
       '<button type="button" class="btn accent" data-action="open-folder">' + (USES_FILE_FALLBACK ? 'Open Files' : 'Open Folder') + '</button>' +
       '<div class="empty-chips">' +
         '<span class="chip"><span class="ext-badge css">CSS</span> palette & live styles</span>' +
         '<span class="chip"><span class="ext-badge js">JS</span> call graph</span>' +
+        '<span class="chip"><span class="ext-badge code">C++</span> any-language code</span>' +
+        '<span class="chip"><span class="ext-badge sys">JAVA</span> syntax highlight</span>' +
         '<span class="chip"><span class="ext-badge sh">SH</span> shell overview</span>' +
         '<span class="chip"><span class="ext-badge sql">SQL</span> schema & rows</span>' +
         '<span class="chip"><span class="ext-badge json">JSON</span> box hierarchy</span>' +
+        '<span class="chip"><span class="ext-badge data">CSV</span> table preview</span>' +
         '<span class="chip"><span class="ext-badge md">MD</span> rich preview</span>' +
         '<span class="chip"><span class="ext-badge pdf">PDF</span> page preview</span>' +
       '</div>' +
