@@ -1162,6 +1162,17 @@
       margin-top: 0
     }
 
+    .empty-actions .btn:not(.accent) {
+      color: #bae6fd;
+      border-color: #38bdf855;
+      background: #0b1622
+    }
+
+    .empty-actions .btn:not(.accent):hover {
+      background: #102335;
+      border-color: #38bdf8aa
+    }
+
     .empty-note {
       margin-top: 16px;
       font-size: 11px;
@@ -3616,6 +3627,46 @@
       background: #fff
     }
 
+    .xml-native-frame {
+      margin-bottom: 16px
+    }
+
+    .xml-native {
+      height: 300px;
+      min-height: 220px
+    }
+
+    /* SVG rendered image */
+    .svg-frame {
+      overflow: hidden;
+      background: #0b0f14
+    }
+
+    .svg-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 340px;
+      padding: 28px;
+      overflow: auto;
+      background-color: #eef2f7;
+      background-image:
+        linear-gradient(45deg, #dfe6ee 25%, transparent 25%),
+        linear-gradient(-45deg, #dfe6ee 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #dfe6ee 75%),
+        linear-gradient(-45deg, transparent 75%, #dfe6ee 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0
+    }
+
+    .svg-preview {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 300px);
+      min-height: 80px;
+      filter: drop-shadow(0 10px 24px #0f172a33)
+    }
+
     /* SCSS nested tree */
     .scss-card {
       padding: 14px
@@ -4579,6 +4630,8 @@
         js: lang('JS', 'JavaScript', 'javascript', 'js', 'js'),
         mjs: lang('MJS', 'JavaScript module', 'javascript', 'js', 'js'),
         cjs: lang('CJS', 'JavaScript (CommonJS)', 'javascript', 'js', 'js'),
+        ts: lang('TS', 'TypeScript', 'typescript', 'js'),
+        tsx: lang('TSX', 'TypeScript JSX', 'typescript', 'js'),
         sh: lang('SH', 'Shell script', 'bash', 'sh', 'shell'),
         bash: lang('BASH', 'Bash script', 'bash', 'bash', 'shell'),
         sql: lang('SQL', 'SQL script', 'sql', 'sql', 'sql'),
@@ -4644,7 +4697,7 @@
         htm: lang('HTM', 'HTML document', 'xml', 'markup', 'html'),
         xhtml: lang('XHTML', 'XHTML document', 'xml', 'markup'),
         xml: lang('XML', 'XML document', 'xml', 'markup', 'xml'),
-        svg: lang('SVG', 'SVG image', 'xml', 'markup'),
+        svg: lang('SVG', 'SVG image', 'xml', 'markup', 'svg'),
         xsl: lang('XSL', 'XSL stylesheet', 'xml', 'markup'),
         xslt: lang('XSLT', 'XSLT stylesheet', 'xml', 'markup'),
         xsd: lang('XSD', 'XML schema', 'xml', 'markup'),
@@ -5930,6 +5983,8 @@
           els.content.innerHTML = renderBuildFile(text, file, meta.kind);
         } else if (meta.kind === 'xml') {
           els.content.innerHTML = renderXml(text, file);
+        } else if (meta.kind === 'svg') {
+          els.content.innerHTML = renderSvg(text, file);
         } else if (meta.kind === 'html') {
           renderHtmlPreview(text, file);
         } else if (meta.kind === 'scss') {
@@ -8378,10 +8433,33 @@
           return html;
         }
         const body = Array.prototype.slice.call(doc.childNodes).map((node) => walk(node, 0)).join('');
+        // A plain XML file has no visual layout of its own, so the coloured
+        // element tree is the preview. Only documents that declare an XSL
+        // stylesheet get a native browser-rendered frame above the tree.
+        const hasStylesheet = /<\?xml-stylesheet\b/i.test(String(text));
+        const xmlDataUrl = 'data:application/xml;charset=utf-8,' + encodeURIComponent(String(text));
+        const renderedFrame = hasStylesheet
+          ? '<div class="html-frame card xml-native-frame"><div class="html-frame-bar"><span class="build-dots"><i></i><i></i><i></i></span><span class="html-url">' + esc(file.name) + '</span><span class="html-safe">styled document</span></div>' +
+            '<iframe class="html-preview xml-native" title="Rendered XML of ' + escAttr(file.name) + '" sandbox src="' + escAttr(xmlDataUrl) + '"></iframe></div>'
+          : '';
         return '<div class="page-head"><div><h2><span class="ext-badge markup">XML</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
           '<div class="code-meta"><span>XML document</span><span>' + fmtNumber(doc.querySelectorAll('*').length) + ' elements</span><span>' + fmtBytes(text.length) + '</span></div></div>' +
+          renderedFrame +
           '<div class="card xml-card"><div class="xml-tree">' + (body || '<div class="muted">Empty XML document.</div>') + '</div></div>' +
-          (budget <= 0 ? '<div class="code-note">Tree truncated at 4,000 nodes; open Raw Source Code for the complete file.</div>' : '');
+          '<div class="page-foot-note">' + (hasStylesheet
+            ? 'The styled document is rendered in a sandboxed frame; the parsed element tree is shown below.'
+            : 'Layout of the parsed XML document. Open Raw Source Code to copy or edit the original markup.') +
+          (budget <= 0 ? ' Tree truncated at 4,000 nodes.' : '') + '</div>';
+      }
+
+      function renderSvg(text, file) {
+        const source = String(text);
+        const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+        return '<div class="page-head"><div><h2><span class="ext-badge markup">SVG</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+          '<div class="code-meta"><span>Image preview</span><span>' + fmtBytes(source.length) + '</span></div></div>' +
+          '<div class="svg-frame card"><div class="html-frame-bar"><span class="build-dots"><i></i><i></i><i></i></span><span class="html-url">' + esc(file.name) + '</span><span class="html-safe">sandboxed image</span></div>' +
+          '<div class="svg-stage"><img class="svg-preview" alt="SVG preview of ' + escAttr(file.name) + '" src="' + escAttr(dataUrl) + '" /></div></div>' +
+          '<div class="page-foot-note">The SVG is rendered as an image; scripts inside it do not run. Open Raw Source Code to inspect or edit the markup.</div>';
       }
 
       /* =========================================================
