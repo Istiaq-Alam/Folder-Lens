@@ -13,6 +13,15 @@ A small, self-contained folder for trying every preview mode in **Folder Lens**.
 - [ ] Zoom the pages in `sample.pdf`
 - [ ] Edit a file from **Raw Source Code**
 
+## Colour preview
+
+Colour literals render in their own colour. Try scanning this table:
+
+| Token | Light | Dark | Accent |
+| --- | --- | --- | --- |
+| `--bg` | `#ffffff` | `#0a0a0a` | `#38bdf8` |
+| `--accent-soft` | `rgb(129, 140, 248)` | `hsl(199 89% 60%)` | `#f80` |
+
 ## Project layout
 
 | File | Preview | Purpose |

@@ -99,7 +99,9 @@ Everything happens on your machine: a folder is read through the File System Acc
 | **Jupyter notebooks** (`.ipynb`) | Markdown cells, highlighted code cells with execution counts, and saved outputs |
 | **Any other code file** (Swift, shells of other kinds, config, …) | Syntax-highlighted source with a line-number gutter and file stats |
 
-Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript, TypeScript, Kotlin, Dart and shell graphs. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
+Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript, TypeScript, Kotlin, Dart and shell graphs.
+
+Colour literals such as `#38bdf8`, `rgb(129, 140, 248)` and `hsl(199 89% 60%)` render in their own colour in Markdown, CSS, JSON, source code and every other visual preview. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
 
 ### A real folder browser
 
