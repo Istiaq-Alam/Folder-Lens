@@ -6228,7 +6228,7 @@
         } else if (meta.kind === 'svg') {
           els.content.innerHTML = renderSvg(text, file);
         } else if (meta.kind === 'html') {
-          renderHtmlPreview(text, file);
+          await renderHtmlPreview(text, file);
         } else if (meta.kind === 'scss') {
           els.content.innerHTML = renderScss(text, file);
         } else if (meta.kind === 'notebook') {
@@ -8845,14 +8845,90 @@
       /* =========================================================
          HTML sandboxed preview
          ========================================================= */
-      function renderHtmlPreview(text, file) {
+      const MAX_HTML_ASSET_BYTES = 2000000;
+
+      // Resolve a relative href/src against the HTML file's folder. Returns a
+      // path that can be looked up in state.fileIndex, or null for remote/data
+      // URLs that the browser should load itself.
+      function resolveFolderAsset(basePath, reference) {
+        const ref = String(reference || '').trim();
+        if (!ref || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|data:|blob:)/i.test(ref)) return null;
+        let clean = ref.split('#')[0].split('?')[0];
+        try { clean = decodeURIComponent(clean); } catch (err) { /* keep raw */ }
+        if (!clean) return null;
+        const baseDir = basePath.indexOf('/') !== -1 ? basePath.slice(0, basePath.lastIndexOf('/') + 1) : '';
+        const combined = clean.charAt(0) === '/' ? clean.slice(1) : baseDir + clean;
+        const parts = [];
+        combined.split('/').forEach((part) => {
+          if (!part || part === '.') return;
+          if (part === '..') { parts.pop(); return; }
+          parts.push(part);
+        });
+        return parts.join('/');
+      }
+
+      async function readFolderAsset(path) {
+        const entry = state.fileIndex.get(path);
+        if (!entry || (entry.size || 0) > MAX_HTML_ASSET_BYTES) return null;
+        try {
+          const handle = await entry.getFile();
+          return await handle.text();
+        } catch (err) { return null; }
+      }
+
+      // A sandboxed srcdoc iframe cannot request relative files from disk, so
+      // pull linked stylesheets and scripts out of the opened folder and inline
+      // them before rendering. The result is a real HTML page with its CSS and
+      // JavaScript instead of unstyled content.
+      async function inlineHtmlAssets(text, file) {
+        let doc;
+        try { doc = new DOMParser().parseFromString(String(text), 'text/html'); }
+        catch (err) { return String(text); }
+        const cssLinks = Array.prototype.slice.call(doc.querySelectorAll('link[href]')).filter((link) =>
+          /(^|\s)stylesheet(\s|$)/i.test(link.getAttribute('rel') || '')
+        );
+        for (const link of cssLinks) {
+          const path = resolveFolderAsset(file.path, link.getAttribute('href'));
+          if (!path) continue;
+          const css = await readFolderAsset(path);
+          if (css == null) continue;
+          const style = doc.createElement('style');
+          style.setAttribute('data-inlined-from', path);
+          style.textContent = css;
+          link.replaceWith(style);
+        }
+        const scripts = Array.prototype.slice.call(doc.querySelectorAll('script[src]'));
+        for (const script of scripts) {
+          const path = resolveFolderAsset(file.path, script.getAttribute('src'));
+          if (!path) continue;
+          const code = await readFolderAsset(path);
+          if (code == null) continue;
+          const inline = doc.createElement('script');
+          Array.prototype.forEach.call(script.attributes, (attr) => {
+            if (attr.name !== 'src') inline.setAttribute(attr.name, attr.value);
+          });
+          inline.setAttribute('data-inlined-from', path);
+          inline.textContent = code;
+          script.replaceWith(inline);
+        }
+        return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+      }
+
+      async function renderHtmlPreview(text, file) {
         const meta = EXT_META[file.ext] || { label: 'HTML' };
+        const rendered = await inlineHtmlAssets(text, file);
+        if (!state.active || state.active !== file) return;
         els.content.innerHTML = '<div class="page-head"><div><h2><span class="ext-badge markup">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
           '<div class="code-meta"><span>Rendered live</span><span>' + fmtNumber(String(text).split('\n').length) + ' lines</span><span>' + fmtBytes(text.length) + '</span></div></div>' +
           '<div class="html-frame card"><div class="html-frame-bar"><span class="build-dots"><i></i><i></i><i></i></span><span class="html-url">' + esc(file.name) + '</span><span class="html-safe">sandboxed</span>' +
           '<button type="button" class="pdf-tool" data-action="reload-html">Reload</button></div>' +
-          '<iframe class="html-preview" title="HTML preview of ' + escAttr(file.name) + '" sandbox="allow-scripts allow-forms allow-modals" srcdoc="' + escAttr(text) + '"></iframe></div>' +
-          '<div class="page-foot-note">Scripts and inline CSS run inside a sandboxed iframe. Relative files (external .css/.js/images) are not loaded because the folder is not a web server; use the Raw Source Code view for those.</div>';
+          '<iframe class="html-preview" title="HTML preview of ' + escAttr(file.name) + '" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>' +
+          '<div class="page-foot-note">Linked local stylesheets and scripts are inlined into the sandboxed frame. Other relative assets such as images and fonts still need to be inline or absolute URLs.</div>';
+        const frame = els.content.querySelector('.html-preview');
+        if (frame) {
+          frame.folderLensSrcdoc = rendered;
+          frame.srcdoc = rendered;
+        }
       }
 
       /* =========================================================
@@ -9662,7 +9738,7 @@
           }
           if (action === 'reload-html') {
             const frame = els.content.querySelector('.html-preview');
-            if (frame && state.active && state.activeText) frame.setAttribute('srcdoc', state.activeText);
+            if (frame && frame.folderLensSrcdoc) frame.srcdoc = frame.folderLensSrcdoc;
             return;
           }
           if (action === 'export-snapshot') {

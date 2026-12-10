@@ -94,7 +94,7 @@ Everything happens on your machine: a folder is read through the File System Acc
 | **YAML** | Flattened key/path/value/type table with indentation |
 | **Dockerfile / Makefile** | Stacked build-layer boxes per stage, target, and recipe |
 | **XML** | Colour-coded collapsible-style element tree with attributes and inline text |
-| **HTML** | Live render inside a sandboxed iframe, including the file's inline CSS and JavaScript |
+| **HTML** | Live render inside a sandboxed iframe, including inline CSS/JavaScript and linked local stylesheets and scripts |
 | **SCSS** | Variable palette plus the nested rule tree and declarations |
 | **Jupyter notebooks** (`.ipynb`) | Markdown cells, highlighted code cells with execution counts, and saved outputs |
 | **Any other code file** (Swift, shells of other kinds, config, …) | Syntax-highlighted source with a line-number gutter and file stats |
