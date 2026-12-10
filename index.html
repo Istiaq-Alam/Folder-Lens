@@ -4635,8 +4635,10 @@
         js: lang('JS', 'JavaScript', 'javascript', 'js', 'js'),
         mjs: lang('MJS', 'JavaScript module', 'javascript', 'js', 'js'),
         cjs: lang('CJS', 'JavaScript (CommonJS)', 'javascript', 'js', 'js'),
-        ts: lang('TS', 'TypeScript', 'typescript', 'js'),
-        tsx: lang('TSX', 'TypeScript JSX', 'typescript', 'js'),
+        ts: lang('TS', 'TypeScript', 'typescript', 'js', 'js'),
+        tsx: lang('TSX', 'TypeScript JSX', 'typescript', 'js', 'js'),
+        mts: lang('MTS', 'TypeScript module', 'typescript', 'js', 'js'),
+        cts: lang('CTS', 'TypeScript (CommonJS)', 'typescript', 'js', 'js'),
         sh: lang('SH', 'Shell script', 'bash', 'sh', 'shell'),
         bash: lang('BASH', 'Bash script', 'bash', 'bash', 'shell'),
         sql: lang('SQL', 'SQL script', 'sql', 'sql', 'sql'),
@@ -4660,8 +4662,8 @@
         hxx: lang('HXX', 'C++ header', 'cpp', 'sys'),
         cs: lang('C#', 'C# source', 'csharp', 'sys'),
         java: lang('JAVA', 'Java source', 'java', 'sys', 'graph'),
-        kt: lang('KT', 'Kotlin source', 'kotlin', 'sys'),
-        kts: lang('KTS', 'Kotlin script', 'kotlin', 'sys'),
+        kt: lang('KT', 'Kotlin source', 'kotlin', 'sys', 'graph'),
+        kts: lang('KTS', 'Kotlin script', 'kotlin', 'sys', 'graph'),
         scala: lang('SCALA', 'Scala source', 'scala', 'sys'),
         groovy: lang('GRVY', 'Groovy source', 'groovy', 'sys'),
         gradle: lang('GRDL', 'Gradle build script', 'groovy', 'sys'),
@@ -4670,7 +4672,7 @@
         swift: lang('SWIFT', 'Swift source', 'swift', 'sys'),
         m: lang('M', 'Objective-C source', 'objectivec', 'sys'),
         mm: lang('MM', 'Objective-C++ source', 'objectivec', 'sys'),
-        dart: lang('DART', 'Dart source', 'dart', 'sys'),
+        dart: lang('DART', 'Dart source', 'dart', 'sys', 'graph'),
         lua: lang('LUA', 'Lua source', 'lua', 'sys'),
         pl: lang('PL', 'Perl source', 'perl', 'sys'),
         pm: lang('PM', 'Perl module', 'perl', 'sys'),
@@ -6895,6 +6897,87 @@
           '</div>';
       }
 
+      // TypeScript (and TSX) can carry syntax Acorn cannot parse without a
+      // TypeScript plugin. When that happens, build the same call graph from
+      // declarations with a tolerant regex pass instead of dropping to a list.
+      function jsRegexGraph(text) {
+        const lines = String(text).split('\n');
+        const control = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'return', 'function', 'constructor', 'super', 'this', 'new', 'typeof', 'delete', 'void', 'await', 'yield', 'import', 'export']);
+        const found = [];
+        let className = '';
+        lines.forEach((line, index) => {
+          const cls = line.match(/^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/);
+          if (cls) className = cls[1];
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.indexOf('//') === 0 || trimmed.indexOf('*') === 0) return;
+          let name = '';
+          let params = '';
+          let kind = 'function';
+          let match = trimmed.match(/^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)/);
+          if (match) {
+            name = match[1];
+            params = match[2];
+          }
+          if (!name) {
+            match = trimmed.match(/^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=]+)?=\s*(?:async\s*)?(?:\(([^)]*)\)|([A-Za-z_$][\w$]*))\s*(?::\s*[^=]+)?=>/);
+            if (match) {
+              name = match[1];
+              params = match[2] || match[3] || '';
+              kind = 'arrow';
+            }
+          }
+          if (!name) {
+            match = trimmed.match(/^(?:(?:public|private|protected|static|async|readonly|abstract|override|declare|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)\s*(?::\s*[^{]+)?\{/);
+            if (match) {
+              name = match[1];
+              params = match[2];
+              kind = 'method';
+            }
+          }
+          if (!name || control.has(name)) return;
+          const arrowBody = kind === 'arrow';
+          let end = index;
+          const braceAt = line.indexOf('{', Math.max(0, line.indexOf(name) + name.length));
+          if (braceAt !== -1) {
+            end = braceEndLine(lines, index, braceAt);
+          } else if (!arrowBody) {
+            return;
+          }
+          const body = lines.slice(index, end + 1).join('\n');
+          found.push({
+            name: name,
+            className: className || null,
+            display: className ? className + '.' + name : name,
+            kind: kind,
+            start: index + 1,
+            end: end + 1,
+            params: params.split(',').map((param) => param.trim()).filter(Boolean).slice(0, 4).map((param) => {
+              const cleaned = param.split('=')[0].split(':')[0].trim();
+              return cleaned.length > 28 ? cleaned.slice(0, 28) + '…' : cleaned;
+            }),
+            code: body,
+            body: body,
+            calls: [],
+            callers: []
+          });
+        });
+        found.forEach((fn, index) => { fn.id = index; });
+        const byId = new Map(found.map((fn) => [fn.id, fn]));
+        const edges = [];
+        found.forEach((fn) => {
+          found.forEach((target) => {
+            if (target === fn) return;
+            const escaped = target.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (!new RegExp('(^|[^A-Za-z0-9_$])' + escaped + '\\s*\\(').test(fn.body)) return;
+            const edge = { from: fn.id, to: target.id, line: fn.start };
+            edges.push(edge);
+            fn.calls.push(edge);
+            target.callers.push(edge);
+          });
+        });
+        return { functions: found, edges: edges, byId: byId };
+      }
+
       async function renderJs(text, file, seq) {
         const head = '<div class="page-head">' +
           '<div><h2><span class="ext-badge js">JS</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
@@ -7494,7 +7577,7 @@
          ========================================================= */
       const CODE_GRAPH_LANGS = {
         py: 'python', pyw: 'python', go: 'go', c: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp',
-        rb: 'ruby', rs: 'rust', java: 'java'
+        rb: 'ruby', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin', dart: 'dart'
       };
       const GRAPH_CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'sizeof', 'do', 'else', 'case', 'new', 'delete', 'throw', 'try', 'type', 'def', 'fn', 'func', 'function']);
       const MAX_GRAPH_FUNCTIONS = 80;
@@ -7571,6 +7654,14 @@
             const cls = trimmed.match(/^(?:\w+\s+)*(?:class|interface|enum)\s+([A-Za-z_]\w*)/);
             if (cls) owner = cls[1];
           }
+          if (lang === 'kotlin') {
+            const cls = trimmed.match(/^(?:(?:public|private|protected|internal|open|data|sealed|enum|annotation|abstract|final|value)\s+)*(?:class|interface|object)\s+([A-Za-z_]\w*)/);
+            if (cls) owner = cls[1];
+          }
+          if (lang === 'dart') {
+            const cls = trimmed.match(/^(?:(?:abstract|base|final|sealed|interface|mixin)\s+)*(?:class|mixin|enum|extension)\s+([A-Za-z_$]\w*)/);
+            if (cls) owner = cls[1];
+          }
           if (lang === 'rust') {
             const impl = trimmed.match(/^impl(?:<[^>]*>)?\s+(?:[A-Za-z_]\w*\s+for\s+)?([A-Za-z_]\w*)/);
             if (impl) currentImpl = impl[1];
@@ -7593,6 +7684,19 @@
             if (m) { name = m[2]; receiver = owner; }
             else if (ctor) { name = ctor[1]; receiver = owner; }
             if (name && GRAPH_CONTROL.has(name)) name = '';
+          } else if (lang === 'kotlin') {
+            // fun name(...), suspend fun Type.name(...), local functions too.
+            const m = trimmed.match(/^(?:(?:public|private|protected|internal|open|override|abstract|final|suspend|inline|operator|infix|tailrec|external|actual|expect|const|lateinit)\s+)*fun\s+(?:<[^>]*>\s*)?(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\s*\(/);
+            if (m) { name = m[2]; receiver = m[1] || owner; }
+            if (name && GRAPH_CONTROL.has(name)) name = '';
+          } else if (lang === 'dart') {
+            // ReturnType name(...) {, constructor Foo(...) {, getter, or => body.
+            const m = trimmed.match(/^(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:static|final|const|abstract|external|factory|late|required|covariant)\s+)*(?:[A-Za-z_$][\w$<>,?\[\]\s]*\s+)?([A-Za-z_$]\w*)(?:\.([A-Za-z_$]\w*))?\s*\([^;{}]*\)\s*(?:async\*?|sync\*)?\s*(?:\{|=>)/);
+            if (m) {
+              name = m[2] || m[1];
+              receiver = m[2] ? m[1] : owner;
+            }
+            if (name && GRAPH_CONTROL.has(name)) name = '';
           } else {
             // C / C++: return type then name, or qualified Class::method.
             const m = trimmed.match(/^(?:template\s*<[^>]*>\s*)?(?:[A-Za-z_][\w:<>~*&\s,]*?)\s+([A-Za-z_~][\w:~]*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?\{/);
@@ -7605,7 +7709,20 @@
           }
           if (!name) continue;
           const openLine = findBraceStart(lines, i);
-          if (!openLine) continue;
+          if (!openLine) {
+            // Kotlin and Dart allow single-expression bodies: fun f() = ...
+            if ((lang === 'kotlin' || lang === 'dart') && /=\s*[^=]/.test(lines[i])) {
+              functions.push({
+                name: name,
+                display: receiver ? receiver + '.' + name : name,
+                owner: receiver,
+                start: i + 1,
+                end: i + 1,
+                body: lines[i]
+              });
+            }
+            continue;
+          }
           const end = braceEndLine(lines, openLine.line, openLine.at);
           if (end <= i && openLine.line === i) {
             // A prototype such as `int f();` — skip it.
