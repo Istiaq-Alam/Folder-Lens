@@ -82,14 +82,14 @@ Everything happens on your machine: a folder is read through the File System Acc
 | Format | Visual preview |
 | --- | --- |
 | **CSS** | Color and design-token palette, parsed rules, selector highlighting, and live style samples |
-| **JavaScript** | Function call graph, clickable nodes, callers/callees, and full function source |
+| **JavaScript / TypeScript** | Function call graph, clickable nodes, callers/callees, and full function source |
 | **Shell** (`.sh`, `.bash`) | Function graph, variables, commands, and a clickable function inspector beneath the graph |
 | **SQL** | Tables, column types, primary/foreign keys, constraints, defaults, and `INSERT` rows |
 | **JSON** | Collapsible box hierarchy for nested objects and arrays, with typed leaf values |
 | **Markdown** | GitHub-flavored rendering with headings, tables, task lists, quotes, and syntax-highlighted code |
 | **PDF** | Page-by-page canvas rendering with zoom, fit-to-width, page labels, and lazy loading |
 | **CSV / TSV** | Delimited table preview with sticky headers, numeric alignment, and row/column counts |
-| **Python, Go, C, C++, Ruby, Rust** | Function call graph in the same style as the shell previewer, with a clickable inspector |
+| **Python, Go, C, C++, Ruby, Rust, Kotlin, Dart** | Function call graph in the same style as the shell previewer, with a clickable inspector |
 | **Java** | Connected method graph where clicking a method shows its code beneath the graph |
 | **YAML** | Flattened key/path/value/type table with indentation |
 | **Dockerfile / Makefile** | Stacked build-layer boxes per stage, target, and recipe |
@@ -97,9 +97,9 @@ Everything happens on your machine: a folder is read through the File System Acc
 | **HTML** | Live render inside a sandboxed iframe, including the file's inline CSS and JavaScript |
 | **SCSS** | Variable palette plus the nested rule tree and declarations |
 | **Jupyter notebooks** (`.ipynb`) | Markdown cells, highlighted code cells with execution counts, and saved outputs |
-| **Any other code file** (TypeScript, Kotlin, Swift, shells of other kinds, config, …) | Syntax-highlighted source with a line-number gutter and file stats |
+| **Any other code file** (Swift, shells of other kinds, config, …) | Syntax-highlighted source with a line-number gutter and file stats |
 
-Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript and shell graphs. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
+Functions named `main` are highlighted in amber and marked with a `MAIN` badge in JavaScript, TypeScript, Kotlin, Dart and shell graphs. JavaScript, shell scripts, and SQL are parsed and displayed, never executed.
 
 ### A real folder browser
 
@@ -166,10 +166,10 @@ Folder Lens discovers files by extension, plus a few well-known extensionless bu
 | Group | Extensions | Preview |
 | --- | --- | --- |
 | Stylesheets | `css`, `scss`, `sass`, `less`, `styl` | CSS palette for `.css`; highlighted code otherwise |
-| JavaScript / TypeScript | `js`, `mjs`, `cjs`, `jsx`, `ts`, `tsx` | Call graph for `.js`/`.mjs`/`.cjs`; highlighted code otherwise |
+| JavaScript / TypeScript | `js`, `mjs`, `cjs`, `jsx`, `ts`, `tsx`, `mts`, `cts` | Call graph for `.js`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`; highlighted code otherwise |
 | Shell | `sh`, `bash`, `zsh`, `fish`, `ps1`, `bat`, `cmd` | Shell overview for `.sh`/`.bash`; highlighted code otherwise |
 | Query | `sql` | Schema, keys, constraints, and rows |
-| Systems & compiled | `c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `hxx`, `cs`, `java`, `kt`, `kts`, `scala`, `groovy`, `gradle`, `go`, `rs`, `swift`, `m`, `mm`, `dart`, `lua`, `pl`, `pm`, `r`, `jl`, `hs`, `erl`, `ex`, `exs`, `clj`, `cljs`, `php`, `rb`, `py`, `pyw`, `nim`, `zig`, `asm`, `s`, `sol`, `f`, `f90`, `vb`, `pas` | Syntax-highlighted code |
+| Systems & compiled | `c`, `h`, `cpp`, `cc`, `cxx`, `hpp`, `hh`, `hxx`, `cs`, `java`, `kt`, `kts`, `scala`, `groovy`, `gradle`, `go`, `rs`, `swift`, `m`, `mm`, `dart`, `lua`, `pl`, `pm`, `r`, `jl`, `hs`, `erl`, `ex`, `exs`, `clj`, `cljs`, `php`, `rb`, `py`, `pyw`, `nim`, `zig`, `asm`, `s`, `sol`, `f`, `f90`, `vb`, `pas` | Function graph for C/C++, Java, Kotlin, Dart, Go, Rust, Ruby and Python; highlighted code otherwise |
 | Markup & templates | `html`, `htm`, `xhtml`, `xml`, `svg`, `xsl`, `xslt`, `xsd`, `vue`, `svelte`, `astro`, `hbs`, `ejs`, `pug`, `twig` | Syntax-highlighted code |
 | Data & config | `json`, `jsonc`, `json5`, `yaml`, `yml`, `toml`, `ini`, `cfg`, `conf`, `properties`, `graphql`, `gql`, `proto`, `diff`, `patch`, `txt`, `log` | JSON tree for `.json`; highlighted code otherwise |
 | Typesetting | `tex` | Syntax-highlighted LaTeX |

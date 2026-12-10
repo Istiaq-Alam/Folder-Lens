@@ -18,6 +18,9 @@ A small, self-contained folder for trying every preview mode in **Folder Lens**.
 | File | Preview | Purpose |
 | --- | --- | --- |
 | `app.js` | Call graph | Small user-loading application |
+| `taskboard.ts` | Call graph | TypeScript task board with classes and async helpers |
+| `Bank.kt` | Function graph | Kotlin banking domain with inheritance and top-level helpers |
+| `shop.dart` | Function graph | Dart checkout flow with classes, getters and async work |
 | `theme.css` | Palette + rules | Dark UI tokens and components |
 | `data.json` | Box hierarchy | Nested project configuration |
 | `sample.pdf` | Page canvas | Two-page PDF rendered with PDF.js |
@@ -65,7 +68,7 @@ echo "Previewing $(pwd)"
 
 1. Nested folders are scanned automatically.
 2. `node_modules`, `.git`, and `vendor` are skipped.
-3. Supported files: `.css`, `.js`, `.sh`, `.bash`, `.sql`, `.json`, `.md`, and `.pdf`.
+3. Supported files: `.css`, `.js`, `.ts`, `.kt`, `.dart`, `.sh`, `.bash`, `.sql`, `.json`, `.md`, and `.pdf` (plus many more).
 
 ---
 
