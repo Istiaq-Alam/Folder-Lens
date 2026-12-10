@@ -6979,8 +6979,9 @@
       }
 
       async function renderJs(text, file, seq) {
+        const jsMeta = EXT_META[file.ext] || { label: 'JS', name: 'JavaScript' };
         const head = '<div class="page-head">' +
-          '<div><h2><span class="ext-badge js">JS</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+          '<div><h2><span class="ext-badge js">' + esc(jsMeta.label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
           '<div class="head-chips"><span class="chip">' + fmtNumber(text.split('\n').length) + ' lines</span><span class="chip">' + fmtBytes(text.length) + '</span></div>' +
           '</div>';
 
@@ -7012,17 +7013,23 @@
             parseError = err;
           }
         }
-        if (!ast) {
-          els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), parseError ? parseError.message : 'Unknown parse error.');
-          return;
-        }
-
+        const isTypeScript = /^(ts|tsx|mts|cts)$/.test(file.ext);
         let graph;
-        try {
-          graph = buildCallGraph(ast, text);
-        } catch (err) {
-          els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), err.message);
-          return;
+        if (!ast) {
+          // TypeScript files routinely fail plain Acorn parsing. Use the tolerant
+          // declaration graph so they keep the full JS preview design.
+          graph = isTypeScript ? jsRegexGraph(text) : null;
+          if (!graph || !graph.functions.length) {
+            els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), parseError ? parseError.message : 'Unknown parse error.');
+            return;
+          }
+        } else {
+          try {
+            graph = buildCallGraph(ast, text);
+          } catch (err) {
+            els.content.innerHTML = head + jsFallbackHtml(jsFallbackFunctions(text), err.message);
+            return;
+          }
         }
         if (seq !== state.loadSeq) return;
 
