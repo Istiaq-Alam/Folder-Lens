@@ -6910,6 +6910,8 @@
           if (cls) className = cls[1];
           const trimmed = line.trim();
           if (!trimmed || trimmed.indexOf('//') === 0 || trimmed.indexOf('*') === 0) return;
+          // A declaration at column 0 is top-level, not a class member.
+          if (!cls && !/^\s/.test(line) && trimmed !== '}' && trimmed !== ');') className = '';
           let name = '';
           let params = '';
           let kind = 'function';
@@ -7695,6 +7697,8 @@
             // fun name(...), suspend fun Type.name(...), local functions too.
             const m = trimmed.match(/^(?:(?:public|private|protected|internal|open|override|abstract|final|suspend|inline|operator|infix|tailrec|external|actual|expect|const|lateinit)\s+)*fun\s+(?:<[^>]*>\s*)?(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\s*\(/);
             if (m) { name = m[2]; receiver = m[1] || owner; }
+            // Un-indented declarations are top-level; class methods are indented.
+            if (name && !/^\s/.test(line)) receiver = m ? (m[1] || '') : '';
             if (name && GRAPH_CONTROL.has(name)) name = '';
           } else if (lang === 'dart') {
             // ReturnType name(...) {, constructor Foo(...) {, getter, or => body.
@@ -7703,6 +7707,7 @@
               name = m[2] || m[1];
               receiver = m[2] ? m[1] : owner;
             }
+            if (name && !/^\s/.test(line)) receiver = m && m[2] ? m[1] : '';
             if (name && GRAPH_CONTROL.has(name)) name = '';
           } else {
             // C / C++: return type then name, or qualified Class::method.
