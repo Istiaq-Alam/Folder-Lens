@@ -21,6 +21,8 @@ A small, self-contained folder for trying every preview mode in **Folder Lens**.
 | `taskboard.ts` | Call graph | TypeScript task board with classes and async helpers |
 | `Bank.kt` | Function graph | Kotlin banking domain with inheritance and top-level helpers |
 | `shop.dart` | Function graph | Dart checkout flow with classes, getters and async work |
+| `inventory.rs` | Function graph | Rust inventory, orders and trait implementations |
+| `Library.swift` | Highlighted source | Swift library system with protocols and date handling |
 | `theme.css` | Palette + rules | Dark UI tokens and components |
 | `data.json` | Box hierarchy | Nested project configuration |
 | `sample.pdf` | Page canvas | Two-page PDF rendered with PDF.js |
