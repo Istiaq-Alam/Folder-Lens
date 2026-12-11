@@ -10428,15 +10428,20 @@
         if (!body) return '';
         if (ctx.katex) {
           try {
-            return '<div class="latex-math">' + ctx.katex.renderToString(body, {
+            const rendered = ctx.katex.renderToString(body, {
               displayMode: !!display,
               throwOnError: false,
               strict: 'ignore',
               macros: ctx.macros
-            }) + '</div>';
+            });
+            return display
+              ? '<div class="latex-math">' + rendered + '</div>'
+              : '<span class="latex-math-inline">' + rendered + '</span>';
           } catch (err) { /* fall through to plain source */ }
         }
-        return '<pre class="latex-math-fallback">' + esc(body) + '</pre>';
+        return display
+          ? '<pre class="latex-math-fallback">' + esc(body) + '</pre>'
+          : '<code class="latex-math-fallback">' + esc(body) + '</code>';
       }
 
       function latexSafeHref(url) {
@@ -10834,8 +10839,7 @@
 
       async function renderLatex(text, file, seq) {
         releaseMarkdownImages();
-        const source = String(text || '
-');
+        const source = String(text || '');
         const head = '<div class="page-head">' +
           '<div><h2><span class="ext-badge sys">TEX</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
           '<div class="head-chips"><span class="chip">LaTeX document</span><span class="chip">' + fmtNumber(source.split('\n').length) + ' lines</span><span class="chip">' + fmtBytes(source.length) + '</span></div>' +
@@ -10863,8 +10867,7 @@
             if (pages[pages.length - 1].length) pages.push([]);
             return;
           }
-          if (block.type === 'heading' || block.type === 'math' || block.type === 'list' || block.type === 'table' || block.type === 'figure') pages[pages.length - 1].push(block);
-          else pages[pages.length - 1].push(block);
+          pages[pages.length - 1].push(block);
         });
         if (!pages[0].length && pages.length > 1) pages.shift();
 
