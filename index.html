@@ -5786,8 +5786,10 @@
         els.statFiles.textContent = state.files.length + (state.files.length === 1 ? ' file' : ' files');
         els.statSize.textContent = fmtBytes(state.lastSize || 0);
         if (els.refreshBtn) {
-          els.refreshBtn.hidden = !state.dirHandle && !state.isDemo;
-          const label = state.isDemo ? 'Refresh demo contents' : 'Refresh folder contents';
+          els.refreshBtn.hidden = !state.dirHandle && !state.isDemo && !state.github;
+          const label = state.github
+            ? 'Refresh GitHub repository'
+            : state.isDemo ? 'Refresh demo contents' : 'Refresh folder contents';
           els.refreshBtn.title = label;
           els.refreshBtn.setAttribute('aria-label', label);
         }
@@ -5828,6 +5830,7 @@
         state.rootName = rootName || '';
         state.files = files;
         state.assetFiles = null;
+        state.github = null;
         state.fileIndex = new Map(files.map((file) => [file.path, file]));
         state.tree = buildTree(files);
         statTree(state.tree);
@@ -6268,6 +6271,10 @@
       }
 
       async function refreshFolder() {
+        if (state.github) {
+          await refreshGithubRepo();
+          return;
+        }
         if (state.isDemo) {
           await refreshDemoFolder();
           return;
@@ -6324,6 +6331,7 @@
         state.expanded = new Set();
         state.dirHandle = null;
         state.isDemo = false;
+        state.github = null;
         state.assetFiles = null;
         state.active = null;
         state.activeText = '';
@@ -9610,6 +9618,16 @@
             if (response.ok) return await response.blob();
           } catch (err) { /* missing in the remote repo */ }
         }
+        if (state.github) {
+          try {
+            const repo = state.github;
+            const rawPath = (repo.prefix || '').split('/').concat(parts).filter(Boolean).join('/');
+            const url = 'https://raw.githubusercontent.com/' + repo.owner + '/' + repo.repo + '/' +
+              encodeURIComponent(repo.ref) + '/' + rawPath.split('/').map(encodeURIComponent).join('/');
+            const response = await fetch(url, { cache: 'force-cache' });
+            if (response.ok) return await response.blob();
+          } catch (err) { /* missing in the remote repo */ }
+        }
         if (state.assetFiles) {
           const asset = state.assetFiles.get(path);
           if (asset) return asset;
@@ -10170,6 +10188,15 @@
         });
       }
 
+      if (els.repoForm) {
+        els.repoForm.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const value = els.repoInput.value.trim();
+          if (!value) { els.repoInput.focus(); return; }
+          loadGithubRepo(value);
+        });
+      }
+
       els.fallbackInput.addEventListener('change', () => {
         if (els.fallbackInput.files && els.fallbackInput.files.length) {
           loadFallbackFiles(els.fallbackInput.files);
@@ -10300,6 +10327,14 @@
       updateSidebar();
       updateTopbar();
       watchColorTokens();
+
+      // A repository link in the page URL opens straight into that repo, either
+      // as ?repo=<url> or as /https://github.com/<owner>/<repo>.
+      const startupRepo = githubSourceFromLocation();
+      if (startupRepo) {
+        if (els.repoInput) els.repoInput.value = startupRepo;
+        loadGithubRepo(startupRepo);
+      }
     })();
   </script>
 </body>
