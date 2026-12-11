@@ -773,6 +773,42 @@
       cursor: not-allowed
     }
 
+    .repo-load {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .repo-load input {
+      width: 240px;
+      max-width: 30vw;
+      padding: 7px 10px;
+      background: #090c10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    .repo-load input::placeholder {
+      color: var(--faint)
+    }
+
+    .repo-load input:focus {
+      border-color: #38bdf899;
+      box-shadow: 0 0 0 3px #38bdf81f
+    }
+
+    .repo-load-btn {
+      padding: 7px 10px;
+      font-size: 11px;
+      white-space: nowrap
+    }
+
     .export-btn {
       height: 30px;
       padding: 0 11px;
@@ -792,7 +828,21 @@
       cursor: not-allowed
     }
 
+    @media (max-width:1100px) {
+      .repo-load input {
+        width: 150px
+      }
+    }
+
     @media (max-width:820px) {
+      .repo-load input {
+        width: 104px
+      }
+
+      .repo-load-btn {
+        padding: 7px 8px
+      }
+
       .export-btn .lbl {
         display: none
       }
@@ -4609,6 +4659,12 @@
           <span class="crumb-root">No file selected</span>
         </div>
         <div class="top-actions">
+          <form class="repo-load" id="repo-load" autocomplete="off"
+            title="Paste a public GitHub repository URL to preview it without cloning">
+            <input id="repo-input" type="text" inputmode="url" placeholder="Paste a GitHub repo URL…"
+              spellcheck="false" aria-label="GitHub repository URL" />
+            <button type="submit" class="btn repo-load-btn" title="Open the GitHub repository">Open</button>
+          </form>
           <button type="button" class="btn export-btn" id="export-btn" data-action="export-snapshot" disabled
             title="Download the current preview as a standalone HTML file">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
@@ -4862,6 +4918,8 @@
         statSize: $('#stat-size'),
         path: $('#path'),
         exportBtn: $('#export-btn'),
+        repoForm: $('#repo-load'),
+        repoInput: $('#repo-input'),
         refreshBtn: $('#refresh-folder'),
         content: $('#content'),
         viewport: $('#viewport'),
@@ -4976,6 +5034,7 @@
         lastSize: 0,
         dirHandle: null,
         isDemo: false,
+        github: null,
         assetFiles: null,
         mdImageUrls: [],
         activeData: null,
@@ -5982,6 +6041,155 @@
         await clearSession();
         hideLoading();
         toast(demoSourceNote(source, 'Demo refreshed'));
+      }
+
+      /* =========================================================
+         GitHub repository import
+         Paste a public GitHub URL (optionally with /tree/<ref>/<path>)
+         and the supported files are listed straight from the GitHub API.
+         ========================================================= */
+      const GITHUB_REPO_RE = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/\s?#]+)\/([^\/\s?#]+)(?:\/(?:tree|blob)\/([^\/\s?#]+)(?:\/([^\s?#]*))?)?/i;
+
+      function parseGithubRepoInput(value) {
+        const raw = String(value || '').trim();
+        if (!raw) return null;
+        const match = raw.match(GITHUB_REPO_RE);
+        if (!match) return null;
+        const owner = match[1];
+        const repo = match[2].replace(/\.git$/i, '');
+        if (!owner || !repo) return null;
+        const ref = match[3] ? decodeURIComponent(match[3]) : '';
+        const subpath = match[4] ? decodeURIComponent(match[4]).replace(/^\/+|\/+$/g, '') : '';
+        return {
+          owner: owner,
+          repo: repo,
+          ref: ref,
+          subpath: subpath,
+          label: owner + '/' + repo,
+          url: 'https://github.com/' + owner + '/' + repo
+        };
+      }
+
+      // Accepts both ?repo=<url> and the path form /https://github.com/<owner>/<repo>.
+      function githubSourceFromLocation() {
+        try {
+          const params = new URLSearchParams(location.search || '');
+          const query = params.get('repo') || params.get('github');
+          if (query) return query;
+          let pathname = location.pathname || '';
+          try { pathname = decodeURIComponent(pathname); } catch (err) { /* keep raw */ }
+          const at = pathname.toLowerCase().indexOf('github.com/');
+          if (at < 0) return '';
+          const rest = pathname.slice(at).replace(/^\/+/, '');
+          return 'https://' + rest + (location.search || '').replace(/^\?repo=/i, '');
+        } catch (err) { return ''; }
+      }
+
+      async function fetchGithubJson(url) {
+        const response = await fetch(url, {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store'
+        });
+        if (!response.ok) {
+          let detail = 'GitHub returned ' + response.status;
+          try {
+            const body = await response.json();
+            if (body && body.message) detail = body.message;
+          } catch (err) { /* keep the status message */ }
+          throw new Error(detail);
+        }
+        return response.json();
+      }
+
+      async function loadGithubRepo(value, opts) {
+        const options = opts || {};
+        const target = parseGithubRepoInput(value);
+        if (!target) {
+          toast('Enter a GitHub repository link, for example https://github.com/owner/repo', true);
+          return;
+        }
+        showLoading('Opening GitHub repository...', target.label, {
+          stage: 'Requesting repository details'
+        });
+        try {
+          let ref = target.ref;
+          if (!ref) {
+            const info = await fetchGithubJson('https://api.github.com/repos/' + target.owner + '/' + target.repo);
+            ref = info.default_branch || 'main';
+          }
+          setLoadingDetail('Listing files on ' + ref);
+          els.loaderStage.textContent = 'Reading repository tree';
+          const treeUrl = 'https://api.github.com/repos/' + target.owner + '/' + target.repo +
+            '/git/trees/' + encodeURIComponent(ref) + '?recursive=1';
+          const data = await fetchGithubJson(treeUrl);
+          const prefix = target.subpath ? target.subpath + '/' : '';
+          const listed = (data.tree || []).filter((node) =>
+            node.type === 'blob' && node.path.indexOf(prefix) === 0 &&
+            SUPPORTED_SET.has(extOf(node.path.split('/').pop()))
+          );
+          if (!listed.length) {
+            throw new Error('No supported files' + (target.subpath ? ' in ' + target.subpath : '') + ' on ' + ref);
+          }
+          const capped = listed.slice(0, MAX_SCAN_FILES);
+          let total = 0;
+          const files = capped.map((node) => {
+            const path = node.path.slice(prefix.length);
+            const name = path.split('/').pop();
+            const ext = extOf(name);
+            const size = Number(node.size) || 0;
+            total += size;
+            const rawUrl = 'https://raw.githubusercontent.com/' + target.owner + '/' + target.repo + '/' +
+              encodeURIComponent(ref) + '/' + node.path.split('/').map(encodeURIComponent).join('/');
+            return {
+              name: name,
+              path: path,
+              ext: ext,
+              size: size,
+              getFile: async () => {
+                const response = await fetch(rawUrl, { cache: 'no-store' });
+                if (!response.ok) throw new Error('Could not download ' + name + ' (' + response.status + ')');
+                const bytes = await response.arrayBuffer();
+                return new File([bytes], name, { type: demoMime(ext) });
+              }
+            };
+          });
+          state.dirHandle = null;
+          state.isDemo = false;
+          const rootName = target.subpath ? target.subpath.split('/').filter(Boolean).pop() : target.repo;
+          applyLoadedFiles(files, rootName, total);
+          state.github = { owner: target.owner, repo: target.repo, ref: ref, prefix: prefix, url: target.url };
+          await openFile(files[0], true);
+          const shareUrl = target.url + (target.subpath
+            ? '/tree/' + encodeURIComponent(ref) + '/' + prefix.replace(/\/$/, '')
+            : '');
+          if (!options.keepUrl) {
+            try { history.replaceState(null, '', '/?repo=' + encodeURIComponent(shareUrl)); } catch (err) { /* ignore */ }
+          }
+          hideLoading();
+          toast('Opened ' + target.label + (target.subpath ? ' / ' + target.subpath : '') +
+            ' — ' + files.length + ' files on ' + ref + (data.truncated || capped.length < listed.length ? ' (large tree, list truncated)' : ''));
+        } catch (err) {
+          hideLoading();
+          toast('Could not open ' + target.label + ': ' + (err && err.message ? err.message : err), true);
+        }
+      }
+
+      async function refreshGithubRepo() {
+        if (!state.github) return;
+        const previousPath = state.active ? state.active.path : '';
+        const previousExpanded = Array.from(state.expanded);
+        const previousView = state.view;
+        const previousSearch = state.search;
+        await loadGithubRepo(state.github.url, { keepUrl: true });
+        if (!state.github) return;
+        state.expanded = new Set(previousExpanded);
+        state.view = previousView;
+        state.search = previousSearch;
+        if (els.search) els.search.value = previousSearch;
+        setViewButtons();
+        renderTree();
+        const active = state.files.find((file) => file.path === previousPath);
+        if (active) await openFile(active, true);
       }
 
       async function openFolderPicker() {
