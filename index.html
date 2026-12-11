@@ -2688,6 +2688,79 @@
       white-space: nowrap
     }
 
+    .json-view-toggle {
+      padding: 2px
+    }
+
+    .json-view-toggle .seg-btn {
+      padding: 4px 10px;
+      font-size: 10.5px
+    }
+
+    .json-stack {
+      overflow: hidden;
+      padding: 5px 0
+    }
+
+    .json-stack-row {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+      padding: 6px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      font-family: var(--mono);
+      font-size: 11px;
+      min-width: 0
+    }
+
+    .json-stack-row:last-child {
+      border-bottom: 0
+    }
+
+    .json-stack-row:hover {
+      background: #ffffff05
+    }
+
+    .json-stack-path {
+      color: #7dd3fc;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    .json-stack-val,
+    .json-stack-meta {
+      flex: 0 1 auto;
+      max-width: 48%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #e4e4e7
+    }
+
+    .json-stack-meta {
+      color: var(--dim);
+      font-size: 10px
+    }
+
+    .json-stack-val.json-str {
+      color: #86efac
+    }
+
+    .json-stack-val.json-num {
+      color: #fdba74
+    }
+
+    .json-stack-val.json-bool {
+      color: #c4b5fd
+    }
+
+    .json-stack-val.json-null {
+      color: var(--dim)
+    }
+
     .json-box-body {
       padding: 8px;
       border-top: 1px solid #1a2028;
@@ -5107,6 +5180,7 @@
         isDemo: false,
         github: null,
         assetFiles: null,
+        jsonView: 'tree',
         mdImageUrls: [],
         activeData: null,
         pdfDoc: null,
@@ -5556,6 +5630,26 @@
           throw new Error('acorn-walk failed to initialize.');
         }
         return window.acorn;
+      }
+
+      // Mermaid embeds its theme and classDef CSS in a <style> inside the
+      // generated SVG. Some browsers do not apply that style once the SVG is
+      // injected with innerHTML, which left every node and edge unstyled
+      // (invisible edges, no borders). Promoting the CSS to the document makes
+      // the blue node borders, coloured edges and the amber main box render.
+      function adoptMermaidStyles(stage) {
+        const svg = stage && stage.querySelector('svg');
+        if (!svg) return;
+        const css = Array.prototype.slice.call(svg.querySelectorAll('style'))
+          .map((node) => node.textContent || '').join('\n');
+        if (!css) return;
+        let host = document.getElementById('mermaid-runtime-styles');
+        if (!host) {
+          host = document.createElement('style');
+          host.id = 'mermaid-runtime-styles';
+          document.head.appendChild(host);
+        }
+        host.textContent = css;
       }
 
       async function ensureMermaid() {
@@ -7679,6 +7773,7 @@
           if (seq !== state.loadSeq) return;
           const svg = typeof result === 'string' ? result : result.svg;
           stage.innerHTML = svg;
+          adoptMermaidStyles(stage);
           const svgEl = stage.querySelector('svg');
           if (svgEl) {
             svgEl.style.maxWidth = 'none';
@@ -7972,6 +8067,7 @@
             const result = await mermaid.render('folderlens-shell-' + Date.now(), shellGraphCode(parsed));
             if (seq !== state.loadSeq) return;
             shellStage.innerHTML = typeof result === 'string' ? result : result.svg;
+            adoptMermaidStyles(shellStage);
             const svg = shellStage.querySelector('svg');
             if (svg) {
               svg.removeAttribute('height');
@@ -8512,15 +8608,16 @@
           if (!graphStage) return;
           const result = await mermaid.render('folderlens-code-' + file.ext + '-' + Date.now(), codeGraphMermaid(functions));
           if (seq !== state.loadSeq) return;
-          graphStage.innerHTML = typeof result === 'string' ? result : result.svg;
-          const svg = graphStage.querySelector('svg');
-          if (svg) {
-            svg.removeAttribute('height');
-            svg.style.maxWidth = 'none';
-            svg.style.height = 'auto';
-            svg.style.display = 'block';
-          }
-          graphStage.querySelectorAll('.node').forEach((nodeEl) => {
+            graphStage.innerHTML = typeof result === 'string' ? result : result.svg;
+            adoptMermaidStyles(graphStage);
+            const svg = graphStage.querySelector('svg');
+            if (svg) {
+              svg.removeAttribute('height');
+              svg.style.maxWidth = 'none';
+              svg.style.height = 'auto';
+              svg.style.display = 'block';
+            }
+            graphStage.querySelectorAll('.node').forEach((nodeEl) => {
             const match = (nodeEl.id || '').match(/cg(\d+)/);
             if (!match) return;
             nodeEl.addEventListener('click', (event) => {
@@ -9646,6 +9743,48 @@
             : '<div class="page-foot-note">Read-only table preview. Open <b>Raw Source Code</b> to edit the delimited text.</div>');
       }
 
+      // Flat "stack" view: one row per value in document order, with the full
+      // key path, so deeply nested data reads like a stack of records.
+      function jsonStackRows(data) {
+        const rows = [];
+        const MAX_ROWS = 2500;
+        (function walk(value, path, depth) {
+          if (rows.length >= MAX_ROWS) return;
+          if (value !== null && typeof value === 'object') {
+            const isArray = Array.isArray(value);
+            const entries = isArray ? value.map((item, index) => ['[' + index + ']', item]) : Object.entries(value);
+            rows.push({ path: path || 'root', depth: depth, kind: isArray ? 'array' : 'object', count: entries.length, isContainer: true });
+            entries.forEach((entry) => {
+              const key = String(entry[0]);
+              walk(entry[1], path ? path + ' › ' + key : key, depth + 1);
+            });
+            return;
+          }
+          let text = '';
+          let cls = 'json-str';
+          if (typeof value === 'string') text = '"' + value + '"';
+          else if (value === null) { text = 'null'; cls = 'json-null'; }
+          else if (typeof value === 'number') { text = String(value); cls = 'json-num'; }
+          else if (typeof value === 'boolean') { text = String(value); cls = 'json-bool'; }
+          else { text = String(value); }
+          rows.push({ path: path || 'value', depth: depth, kind: jsonKind(value), value: text, cls: cls });
+        })(data, '', 0);
+        return rows;
+      }
+
+      function renderJsonStack(data) {
+        const rows = jsonStackRows(data);
+        return '<div class="json-stack card">' + rows.map((row) =>
+          '<div class="json-stack-row" style="padding-left:' + (12 + Math.min(row.depth, 8) * 16) + 'px">' +
+          '<span class="json-kind ' + (row.isContainer ? (row.kind === 'array' ? 'arr' : 'obj') : '') + '">' + esc(row.kind) + '</span>' +
+          '<span class="json-stack-path">' + esc(row.path) + '</span>' +
+          (row.isContainer
+            ? '<span class="json-stack-meta">' + row.count + (row.kind === 'array' ? ' items' : ' keys') + '</span>'
+            : '<span class="json-stack-val ' + row.cls + '">' + esc(row.value) + '</span>') +
+          '</div>').join('') + '</div>' +
+          (rows.length >= 2500 ? '<div class="page-foot-note">Showing the first 2,500 rows of this document.</div>' : '');
+      }
+
       function renderJson(text, file) {
         const headStart = '<div class="page-head">' +
           '<div><h2><span class="ext-badge json">JSON</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>';
@@ -9682,12 +9821,21 @@
           '<span class="chip">' + fmtBytes(text.length) + '</span>' +
           '</div>';
 
+        const stackMode = state.jsonView === 'stack';
         const summary = '<div class="json-summary card">' +
           '<span class="chip"><b>root</b> ' + esc(kind) + '</span>' +
           '<span class="spacer"></span>' +
-          '<button type="button" class="btn" data-action="json-expand">Expand all</button>' +
-          '<button type="button" class="btn" data-action="json-collapse">Collapse all</button>' +
+          '<div class="segmented json-view-toggle" role="group" aria-label="JSON view style">' +
+          '<button type="button" class="seg-btn' + (stackMode ? '' : ' active') + '" data-action="json-view-tree">Tree</button>' +
+          '<button type="button" class="seg-btn' + (stackMode ? ' active' : '') + '" data-action="json-view-stack">Stack</button>' +
+          '</div>' +
+          (stackMode ? '' : '<button type="button" class="btn" data-action="json-expand">Expand all</button>' +
+            '<button type="button" class="btn" data-action="json-collapse">Collapse all</button>') +
           '</div>';
+
+        if (stackMode) {
+          return headStart + chips + '</div>' + summary + renderJsonStack(data);
+        }
 
         const tree = isContainer
           ? renderJsonBox('root', data, 0)
@@ -10218,6 +10366,11 @@
           }
           if (action === 'json-collapse') {
             $$('#json-root .json-box').forEach((box) => box.classList.add('collapsed'));
+            return;
+          }
+          if (action === 'json-view-tree' || action === 'json-view-stack') {
+            state.jsonView = action === 'json-view-stack' ? 'stack' : 'tree';
+            renderActive(state.loadSeq);
             return;
           }
         }
