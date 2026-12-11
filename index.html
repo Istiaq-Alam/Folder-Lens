@@ -76,6 +76,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github-dark.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <style id="app-styles">
     :root {
       --bg: #0a0c10;
@@ -4949,7 +4950,7 @@
         f90: lang('F90', 'Fortran source', 'fortran', 'sys'),
         vb: lang('VB', 'Visual Basic', 'vbnet', 'sys'),
         pas: lang('PAS', 'Pascal source', 'delphi', 'sys'),
-        tex: lang('TEX', 'LaTeX source', 'latex', 'sys'),
+        tex: lang('TEX', 'LaTeX source', 'latex', 'sys', 'latex'),
 
         /* --- Markup, templates, styles --- */
         html: lang('HTML', 'HTML document', 'xml', 'markup', 'html'),
@@ -5041,7 +5042,8 @@
         hljs: 'https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/highlight.min.js',
         hljsLanguages: 'https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/languages/',
         pdfjs: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
-        pdfjsWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+        pdfjsWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+        katex: 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js'
       };
       const SESSION_DB = 'folder-lens';
       const SESSION_STORE = 'session';
@@ -5697,6 +5699,16 @@
           window.mermaid.__folderLensInit = true;
         }
         return window.mermaid;
+      }
+
+      async function ensureKatex() {
+        if (!window.katex) {
+          await loadScriptOnce('katex', CDN.katex);
+        }
+        if (!window.katex || typeof window.katex.renderToString !== 'function') {
+          throw new Error('KaTeX failed to initialize.');
+        }
+        return window.katex;
       }
 
       async function ensureMarked() {
@@ -6663,6 +6675,8 @@
           await renderNotebook(text, file, seq);
         } else if (meta.kind === 'csv') {
           els.content.innerHTML = renderCsv(text, file);
+        } else if (meta.kind === 'latex') {
+          await renderLatex(text, file, seq);
         } else {
           await renderCode(text, file, seq);
         }
