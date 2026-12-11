@@ -1646,7 +1646,11 @@
 
     @media (max-width:1180px) {
       .landing {
-        grid-template-columns: minmax(0, 1fr) 310px
+        grid-template-columns: minmax(0, 1fr)
+      }
+
+      .landing-side {
+        position: static
       }
     }
 
@@ -5549,6 +5553,212 @@
         animation-iteration-count: 1 !important;
         transition-duration: .001ms !important;
         scroll-behavior: auto !important;
+      }
+    }
+
+    /* ---------- Responsive refinements ---------- */
+    @media (max-width:1024px) {
+      .topbar {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 8px 14px;
+        row-gap: 8px
+      }
+
+      .path {
+        order: 1;
+        flex: 1 1 140px
+      }
+
+      .top-actions {
+        order: 2;
+        flex: 1 1 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px
+      }
+    }
+
+    @media (max-width:820px) {
+      .top-actions {
+        justify-content: flex-start
+      }
+
+      .repo-load {
+        flex: 1 1 auto
+      }
+
+      .repo-load input {
+        width: auto;
+        flex: 1 1 120px;
+        max-width: none
+      }
+
+      #content {
+        padding: 16px 14px
+      }
+
+      .landing {
+        padding: 4px 0 32px
+      }
+
+      .landing-title {
+        letter-spacing: -1px
+      }
+
+      .latex-page {
+        padding: 30px 22px 44px;
+        font-size: 14.5px
+      }
+
+      .latex-page-body {
+        min-height: 320px
+      }
+    }
+
+    @media (max-width:600px) {
+      .topbar {
+        padding: 8px 10px
+      }
+
+      .top-actions {
+        gap: 6px
+      }
+
+      .repo-load {
+        order: 1;
+        flex: 1 1 100%
+      }
+
+      .repo-load input {
+        flex: 1 1 auto;
+        width: auto;
+        font-size: 10.5px
+      }
+
+      .theme-btn {
+        order: 2
+      }
+
+      .export-btn {
+        order: 2
+      }
+
+      .segmented {
+        order: 3
+      }
+
+      .seg-btn {
+        padding: 6px 9px;
+        font-size: 10.5px
+      }
+
+      .landing-title {
+        font-size: 38px
+      }
+
+      .landing-tagline {
+        font-size: 16px
+      }
+
+      .landing-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center
+      }
+
+      .landing-demo figcaption {
+        font-size: 9.5px
+      }
+
+      .latex-layout {
+        gap: 12px
+      }
+
+      .latex-page {
+        padding: 24px 16px 38px;
+        font-size: 13.5px
+      }
+
+      .latex-page-num {
+        bottom: 14px;
+        font-size: 10px
+      }
+
+      .latex-heading.latex-h1 {
+        font-size: 1.3em
+      }
+
+      .latex-side {
+        flex-direction: column
+      }
+
+      .latex-side>* {
+        flex: 1 1 auto
+      }
+
+      .md-card {
+        padding: 18px 14px
+      }
+
+      .page-head h2 {
+        font-size: 16px
+      }
+
+      .head-chips .chip {
+        font-size: 9.5px
+      }
+
+      .json-stack-row {
+        gap: 6px;
+        font-size: 10px
+      }
+
+      .json-stack-val,
+      .json-stack-meta {
+        max-width: 42%
+      }
+
+      .supported-card {
+        padding: 13px 12px 11px
+      }
+    }
+
+    @media (max-width:420px) {
+      .landing-title {
+        font-size: 34px
+      }
+
+      .landing-steps li {
+        padding: 10px 11px 10px 39px
+      }
+
+      .landing-drop {
+        padding: 12px 13px;
+        gap: 10px
+      }
+
+      .landing-drop-icon {
+        width: 32px;
+        height: 32px;
+        font-size: 14px
+      }
+
+      .latex-page {
+        padding: 20px 13px 34px;
+        font-size: 13px
+      }
+
+      .latex-table th,
+      .latex-table td {
+        padding: 4px 6px
+      }
+
+      .topbar .path {
+        font-size: 10.5px
+      }
+
+      .repo-clear-btn {
+        padding: 7px 7px
       }
     }
   </style>
@@ -10867,8 +11077,9 @@
           case 'label':
             return '<span id="latex-label-' + escAttr(arg.replace(/[^\w-]+/g, '-')) + '"></span>';
           case 'footnote': {
-            const index = ctx.footnotes.push(latexInline(arg, ctx));
-            return '<sup class="latex-footnote-mark" title="' + escAttr(String(arg).replace(/\s+/g, ' ')) + '">' + index + '</sup>';
+            ctx.footnoteCount = (ctx.footnoteCount || 0) + 1;
+            ctx.footnotes.push(latexInline(arg, ctx));
+            return '<sup class="latex-footnote-mark" title="' + escAttr(String(arg).replace(/\s+/g, ' ')) + '">' + ctx.footnoteCount + '</sup>';
           }
           case 'textcolor': {
             const color = String(groups[0] || '').trim();
@@ -11265,24 +11476,57 @@
         const documentEnd = body.indexOf('\\end{document}');
         if (documentEnd > -1) body = body.slice(0, documentEnd);
         const meta = latexPreamble(preamble);
-        const ctx = { katex: katex, macros: meta.macros, meta: meta, sections: [], counters: {}, footnotes: [] };
+        const ctx = { katex: katex, macros: meta.macros, meta: meta, sections: [], counters: {}, footnotes: [], footnoteCount: 0 };
 
         let blocks = [];
         try { blocks = latexParseBlocks(body, ctx); } catch (err) { blocks = [{ type: 'verbatim', content: body }]; }
 
+        // Estimate how much of a page each block occupies so a long document
+        // becomes several paper sheets instead of one endless scroll.
+        const PAGE_LINES = 34;
+        function estimateLines(block) {
+          if (block.type === 'heading') return 2.4;
+          if (block.type === 'paragraph') return Math.max(1, Math.ceil(String(block.text).length / 92)) + 0.7;
+          if (block.type === 'math') return 3.2;
+          if (block.type === 'list') {
+            const items = (String(block.content).match(/\\item\b/g) || []).length || 1;
+            return items * 1.5 + 0.6;
+          }
+          if (block.type === 'table') {
+            const rows = (String(block.content).match(/\\\\/g) || []).length + 1;
+            return rows * 1.4 + 1.6;
+          }
+          if (block.type === 'figure') return 9;
+          if (block.type === 'verbatim') return String(block.content).split('\n').length + 1.2;
+          if (block.type === 'theorem') return Math.max(2, Math.ceil(String(block.content).length / 92)) + 1.2;
+          if (block.type === 'abstract') return Math.max(3, Math.ceil(String(block.content).length / 92)) + 2.4;
+          if (block.type === 'toc') return 2.4 + ctx.sections.length * 0.95;
+          if (block.type === 'title') return 6.5;
+          if (block.type === 'bibliography') return 3 + (String(block.content).match(/\\bibitem/g) || []).length * 1.7;
+          return 2;
+        }
+
         const pages = [[]];
+        let pageLines = 0;
         blocks.forEach((block) => {
           if (block.type === 'pagebreak') {
-            if (pages[pages.length - 1].length) pages.push([]);
+            if (pages[pages.length - 1].length) { pages.push([]); pageLines = 0; }
             return;
           }
+          const lines = estimateLines(block);
+          if (pageLines + lines > PAGE_LINES && pages[pages.length - 1].length) {
+            pages.push([]);
+            pageLines = 0;
+          }
           pages[pages.length - 1].push(block);
+          pageLines += lines;
         });
         if (!pages[0].length && pages.length > 1) pages.shift();
 
         const pageHtmls = pages.map((pageBlocks, index) => {
+          ctx.footnotes = [];
           const inner = pageBlocks.map((block) => latexBlockHtml(block, ctx)).join('');
-          const footnotes = index === pages.length - 1 && ctx.footnotes.length
+          const footnotes = ctx.footnotes.length
             ? '<ol class="latex-footnotes">' + ctx.footnotes.map((note) => '<li>' + note + '</li>').join('') + '</ol>'
             : '';
           return '<div class="latex-page"><div class="latex-page-body">' + inner + '</div>' + footnotes +
