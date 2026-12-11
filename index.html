@@ -4817,7 +4817,7 @@
         gradle: lang('GRDL', 'Gradle build script', 'groovy', 'sys'),
         go: lang('GO', 'Go source', 'go', 'sys', 'graph'),
         rs: lang('RS', 'Rust source', 'rust', 'sys', 'graph'),
-        swift: lang('SWIFT', 'Swift source', 'swift', 'sys'),
+        swift: lang('SWIFT', 'Swift source', 'swift', 'sys', 'graph'),
         m: lang('M', 'Objective-C source', 'objectivec', 'sys'),
         mm: lang('MM', 'Objective-C++ source', 'objectivec', 'sys'),
         dart: lang('DART', 'Dart source', 'dart', 'sys', 'graph'),
@@ -7987,7 +7987,8 @@
          ========================================================= */
       const CODE_GRAPH_LANGS = {
         py: 'python', pyw: 'python', go: 'go', c: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp',
-        rb: 'ruby', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin', dart: 'dart'
+        rb: 'ruby', rs: 'rust', java: 'java', kt: 'kotlin', kts: 'kotlin', dart: 'dart',
+        swift: 'swift'
       };
       const GRAPH_CONTROL = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'sizeof', 'do', 'else', 'case', 'new', 'delete', 'throw', 'try', 'type', 'def', 'fn', 'func', 'function']);
       const MAX_GRAPH_FUNCTIONS = 80;
@@ -8076,6 +8077,11 @@
             const impl = trimmed.match(/^impl(?:<[^>]*>)?\s+(?:[A-Za-z_]\w*\s+for\s+)?([A-Za-z_]\w*)/);
             if (impl) currentImpl = impl[1];
           }
+          if (lang === 'swift') {
+            // Methods belong to the surrounding class/struct/enum/extension/actor.
+            const cls = trimmed.match(/^(?:(?:public|private|fileprivate|internal|open|final|indirect)\s+)*(?:class|struct|enum|extension|actor|protocol)\s+([A-Za-z_]\w*)/);
+            if (cls) owner = cls[1];
+          }
           let name = '';
           let receiver = '';
           if (lang === 'go') {
@@ -8100,6 +8106,16 @@
             if (m) { name = m[2]; receiver = m[1] || owner; }
             // Un-indented declarations are top-level; class methods are indented.
             if (name && !/^\s/.test(line)) receiver = m ? (m[1] || '') : '';
+            if (name && GRAPH_CONTROL.has(name)) name = '';
+          } else if (lang === 'swift') {
+            // func name(...), including @attributes/actors/modifiers and generic
+            // parameters, plus initializers (reported as Class.init).
+            const m = trimmed.match(/^(?:(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:public|private|fileprivate|internal|open|final|static|class|mutating|nonmutating|override|convenience|required|dynamic|optional|async|throws|rethrows|indirect)\s+)*)?func\s+([A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\(/);
+            if (m) { name = m[1]; receiver = owner; }
+            if (!name) {
+              const init = trimmed.match(/^(?:(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:public|private|fileprivate|internal|open|required|convenience|override)\s+)*)?init[?!]?\s*\(/);
+              if (init) { name = 'init'; receiver = owner; }
+            }
             if (name && GRAPH_CONTROL.has(name)) name = '';
           } else if (lang === 'dart') {
             // ReturnType name(...) {, constructor Foo(...) {, getter, or => body.
@@ -8198,25 +8214,50 @@
         return functions;
       }
 
+      // Comments and string literals are blanked before call detection so a
+      // mention inside a comment or message does not become a graph edge.
+      function stripCodeNoise(source) {
+        return String(source || '')
+          .replace(/\/\*[\s\S]*?\*\//g, ' ')
+          .replace(/\/\/[^\n]*/g, ' ')
+          .replace(/'(?:\\.|[^'\\])*'/g, "''")
+          .replace(/"(?:\\.|[^"\\])*"/g, '""')
+          .replace(/`(?:\\.|[^`\\])*`/g, '``');
+      }
+
       function linkFunctionCalls(functions) {
-        const byId = new Map(functions.map((fn) => [fn.name, fn]));
-        functions.forEach((fn) => { fn.calls = []; fn.callers = []; });
+        // Key by the displayed name (Class.method) so same-named methods in
+        // different classes stay separate nodes and point at the right vertex.
+        const byKey = new Map();
         functions.forEach((fn) => {
-          const names = Array.from(new Set(functions.map((item) => item.name)));
-          names.forEach((name) => {
-            const target = byId.get(name);
-            if (!target || target === fn) return;
-            const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const re = new RegExp('(^|[^A-Za-z0-9_])' + escaped + '\\s*\\(', 'm');
-            if (re.test(fn.body)) { fn.calls.push(name); target.callers.push(fn.name); }
+          fn.calls = [];
+          fn.callers = [];
+          [fn.name, fn.display].forEach((key) => {
+            if (!key) return;
+            if (!byKey.has(key)) byKey.set(key, []);
+            byKey.get(key).push(fn);
           });
         });
         functions.forEach((fn) => {
-          fn.calls = Array.from(new Set(fn.calls));
-          fn.callers = Array.from(new Set(fn.callers));
-          fn.code = fn.body;
+          const body = stripCodeNoise(fn.body);
+          byKey.forEach((targets, key) => {
+            if (!/^[A-Za-z_$][\w$]*$/.test(key)) return;
+            const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const re = new RegExp('(^|[^A-Za-z0-9_$])' + escaped + '\\s*\\(', 'm');
+            if (!re.test(body)) return;
+            // Prefer a method on the same class, then a top-level function.
+            const target = targets.find((item) => item.owner && item.owner === fn.owner) ||
+              targets.find((item) => !item.owner) || targets[0];
+            if (!target || target === fn) return;
+            if (fn.calls.indexOf(target.display) === -1) fn.calls.push(target.display);
+            if (target.callers.indexOf(fn.display) === -1) target.callers.push(fn.display);
+          });
         });
-        return byId;
+        functions.forEach((fn) => {
+          if (fn.calls.indexOf(fn.display) === -1 && fn.callers.indexOf(fn.display) === -1) return;
+        });
+        functions.forEach((fn) => { fn.code = fn.body; });
+        return new Map(functions.map((fn) => [fn.display, fn]));
       }
 
       function parseCodeFunctions(text, lang) {
