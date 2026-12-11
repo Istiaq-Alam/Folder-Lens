@@ -5557,6 +5557,22 @@
     }
 
     /* ---------- Responsive refinements ---------- */
+    @media (max-width:1000px) {
+      .latex-layout {
+        grid-template-columns: minmax(0, 1fr)
+      }
+
+      .latex-side {
+        position: static;
+        flex-direction: row;
+        flex-wrap: wrap
+      }
+
+      .latex-side>* {
+        flex: 1 1 240px
+      }
+    }
+
     @media (max-width:1024px) {
       .topbar {
         height: auto;
@@ -5720,6 +5736,12 @@
 
       .supported-card {
         padding: 13px 12px 11px
+      }
+    }
+
+    @media (max-width:560px) {
+      .top-actions {
+        flex: 1 1 auto
       }
     }
 
@@ -11941,7 +11963,7 @@
           '</ol>' +
           '<figure class="landing-demo">' +
           '<img src="assets/demo-tour.gif" alt="Animated tour: open a folder, preview JSON, PDF and LaTeX, and switch themes" loading="lazy" width="1200" height="750" />' +
-          '<figcaption><span class="live-dot"></span>12-second tour — open a folder, preview files, and switch themes. Nothing leaves your browser.</figcaption>' +
+          '<figcaption><span class="live-dot"></span>A quick tour — open a folder, preview files, and switch themes. Nothing leaves your browser.</figcaption>' +
           '</figure>' +
           '</section>' +
           '<aside class="landing-side">' +
