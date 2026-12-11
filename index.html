@@ -10295,6 +10295,643 @@
          Markdown visualizer
          ========================================================= */
 
+      /* =========================================================
+         LaTeX document previewer
+         A lightweight LaTeX reader: preamble metadata and packages,
+         sections, paragraphs, lists, tables, figures, verbatim blocks,
+         footnotes and KaTeX-rendered mathematics, laid out as PDF-style
+         paper pages.
+         ========================================================= */
+      const LATEX_HEADINGS = ['part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph'];
+      const LATEX_INLINE_ARG_COUNT = {
+        textbf: 1, textit: 1, emph: 1, underline: 1, texttt: 1, textsc: 1, textrm: 1,
+        textsf: 1, textnormal: 1, textsuperscript: 1, textsubscript: 1, footnote: 1,
+        href: 2, url: 1, cite: 1, citep: 1, citet: 1, parencite: 1, textcite: 1,
+        ref: 1, eqref: 1, autoref: 1, pageref: 1, label: 1, textcolor: 2,
+        colorbox: 2, includegraphics: 1, bibitem: 1, caption: 1, hspace: 1,
+        vspace: 1, rule: 2, thanks: 1, title: 1, author: 1, date: 1, input: 1,
+        include: 1, index: 1, citeauthor: 1, citeyear: 1, nocite: 1
+      };
+      const LATEX_SYMBOLS = {
+        LaTeX: '<span class="latex-symbol">LaTeX</span>',
+        TeX: '<span class="latex-symbol">TeX</span>',
+        XeLaTeX: '<span class="latex-symbol">XeLaTeX</span>',
+        ldots: '…', dots: '…', textbackslash: '\\', copyright: '©', textcopyright: '©',
+        textregistered: '®', texttrademark: '™', S: '§', P: '¶', textendash: '–',
+        textemdash: '—', textbullet: '•', newline: '<br />', par: ' ', noindent: '',
+        centering: '', raggedright: '', raggedleft: '', hfill: '', vfill: '',
+        smallskip: '', medskip: '', bigskip: '', quad: '\u2003', qquad: '\u2003\u2003',
+        enspace: '\u2002', thinspace: '\u2009', null: ''
+      };
+
+      function latexStripComments(source) {
+        return String(source || '').split('\n').map(function (line) {
+          let out = '';
+          for (let i = 0; i < line.length; i += 1) {
+            const ch = line[i];
+            if (ch === '\\') { out += ch + (line[i + 1] || ''); i += 1; continue; }
+            if (ch === '%') break;
+            out += ch;
+          }
+          return out;
+        }).join('\n');
+      }
+
+      // Read a {...} group (or an optional [...] group) at index, honouring
+      // nested braces and escaped characters.
+      function latexReadGroup(source, index) {
+        let i = index;
+        while (i < source.length && /\s/.test(source[i])) i += 1;
+        if (source[i] === '[') {
+          const close = source.indexOf(']', i + 1);
+          if (close !== -1) return { value: source.slice(i + 1, close), end: close + 1, optional: true };
+          return null;
+        }
+        if (source[i] !== '{') return null;
+        let depth = 0;
+        for (let j = i; j < source.length; j += 1) {
+          const ch = source[j];
+          if (ch === '\\') { j += 1; continue; }
+          if (ch === '{') depth += 1;
+          else if (ch === '}') {
+            depth -= 1;
+            if (depth === 0) return { value: source.slice(i + 1, j), end: j + 1, optional: false };
+          }
+        }
+        return null;
+      }
+
+      function latexFindMathEnd(source, from, token) {
+        for (let i = from; i < source.length; i += 1) {
+          if (source[i] === '\\') { i += 1; continue; }
+          if (source.startsWith(token, i)) return i;
+        }
+        return -1;
+      }
+
+      function latexFindEnvEnd(source, env, from) {
+        const open = '\\begin{' + env + '}';
+        const close = '\\end{' + env + '}';
+        let depth = 1;
+        let i = from;
+        while (i < source.length) {
+          const nextOpen = source.indexOf(open, i);
+          const nextClose = source.indexOf(close, i);
+          if (nextClose === -1) return { contentEnd: source.length, endAfter: source.length };
+          if (nextOpen !== -1 && nextOpen < nextClose) { depth += 1; i = nextOpen + open.length; continue; }
+          depth -= 1;
+          i = nextClose + close.length;
+          if (depth === 0) return { contentEnd: nextClose, endAfter: i };
+        }
+        return { contentEnd: source.length, endAfter: source.length };
+      }
+
+      function latexPreambleCommand(source, name) {
+        const re = new RegExp('\\\\' + name + '\\s*\\{');
+        const match = re.exec(source);
+        if (!match) return '';
+        const group = latexReadGroup(source, match.index + match[0].length - 1);
+        return group ? group.value : '';
+      }
+
+      function latexPreamble(source) {
+        const info = { docClass: '', options: [], packages: [], title: '', author: '', date: '', macros: {} };
+        const classMatch = /\\documentclass(?:\[([^\]]*)\])?\s*\{([^}]*)\}/.exec(source);
+        if (classMatch) {
+          info.options = (classMatch[1] || '').split(',').map((value) => value.trim()).filter(Boolean);
+          info.docClass = classMatch[2].trim();
+        }
+        const pkgRe = /\\usepackage(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g;
+        let match;
+        while ((match = pkgRe.exec(source))) {
+          const options = (match[1] || '').split(',').map((value) => value.trim()).filter(Boolean);
+          match[2].split(',').map((value) => value.trim()).filter(Boolean).forEach((name) => {
+            info.packages.push({ name: name, options: options });
+          });
+        }
+        info.title = latexPreambleCommand(source, 'title');
+        info.author = latexPreambleCommand(source, 'author');
+        info.date = latexPreambleCommand(source, 'date');
+        const macroRe = /\\(?:newcommand|renewcommand|providecommand)\*?\s*\{?\\([A-Za-z@]+)\}?(?:\s*\[(\d+)\])?(?:\s*\[([^\]]*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+        while ((match = macroRe.exec(source))) {
+          if (match[4].indexOf('#') === -1) info.macros['\\' + match[1]] = match[4];
+        }
+        const operatorRe = /\\DeclareMathOperator\*?\s*\{\\([A-Za-z@]+)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+        while ((match = operatorRe.exec(source))) {
+          info.macros['\\' + match[1]] = '\\operatorname{' + match[2] + '}';
+        }
+        return info;
+      }
+
+      function latexMathHtml(tex, display, ctx) {
+        const body = String(tex || '').replace(/\\label\{[^}]*\}/g, '').trim();
+        if (!body) return '';
+        if (ctx.katex) {
+          try {
+            return '<div class="latex-math">' + ctx.katex.renderToString(body, {
+              displayMode: !!display,
+              throwOnError: false,
+              strict: 'ignore',
+              macros: ctx.macros
+            }) + '</div>';
+          } catch (err) { /* fall through to plain source */ }
+        }
+        return '<pre class="latex-math-fallback">' + esc(body) + '</pre>';
+      }
+
+      function latexSafeHref(url) {
+        const value = String(url || '').trim();
+        return /^(?:https?:|mailto:|#)/i.test(value) ? value : '';
+      }
+
+      function latexInlineCommand(name, groups, optional, ctx) {
+        const arg = groups[0] || '';
+        switch (name) {
+          case 'textbf':
+            return '<strong>' + latexInline(arg, ctx) + '</strong>';
+          case 'textit': case 'emph':
+            return '<em>' + latexInline(arg, ctx) + '</em>';
+          case 'underline':
+            return '<span style="text-decoration:underline">' + latexInline(arg, ctx) + '</span>';
+          case 'texttt':
+            return '<code class="latex-code-inline">' + latexInline(arg, ctx) + '</code>';
+          case 'textsc': case 'textnormal': case 'textrm': case 'textsf':
+            return '<span class="latex-text-' + name.slice(4) + '">' + latexInline(arg, ctx) + '</span>';
+          case 'textsuperscript':
+            return '<sup>' + latexInline(arg, ctx) + '</sup>';
+          case 'textsubscript':
+            return '<sub>' + latexInline(arg, ctx) + '</sub>';
+          case 'href': {
+            const url = latexSafeHref(groups[0]);
+            const label = latexInline(groups[1] || groups[0], ctx);
+            return url ? '<a href="' + escAttr(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+          }
+          case 'url': {
+            const url = latexSafeHref(arg);
+            return url ? '<a href="' + escAttr(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' : esc(arg);
+          }
+          case 'cite': case 'citep': case 'citet': case 'parencite': case 'textcite':
+            return '<span class="latex-cite">[' + esc(arg.replace(/\s*,\s*/g, ', ')) + ']</span>';
+          case 'ref': case 'autoref': case 'pageref': case 'eqref':
+            return '<span class="latex-ref">' + esc(arg) + '</span>';
+          case 'label':
+            return '<span id="latex-label-' + escAttr(arg.replace(/[^\w-]+/g, '-')) + '"></span>';
+          case 'footnote': {
+            const index = ctx.footnotes.push(latexInline(arg, ctx));
+            return '<sup class="latex-footnote-mark" title="' + escAttr(String(arg).replace(/\s+/g, ' ')) + '">' + index + '</sup>';
+          }
+          case 'textcolor': {
+            const color = String(groups[0] || '').trim();
+            const inner = latexInline(groups[1] || '', ctx);
+            if (!/^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+)$/.test(color)) return inner;
+            return '<span style="color:' + color + '">' + inner + '</span>';
+          }
+          case 'colorbox': {
+            const color = String(groups[0] || '').trim();
+            const inner = latexInline(groups[1] || '', ctx);
+            if (!/^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+)$/.test(color)) return inner;
+            return '<span style="background:' + color + ';padding:0 3px;border-radius:2px">' + inner + '</span>';
+          }
+          case 'includegraphics':
+            return '<span class="latex-img-missing">Figure ' + esc(arg) + '</span>';
+          case 'caption': case 'title': case 'author': case 'date': case 'thanks':
+          case 'hspace': case 'vspace': case 'rule': case 'input': case 'include': case 'bibitem':
+            return '';
+          default:
+            if (LATEX_SYMBOLS[name] !== undefined) return LATEX_SYMBOLS[name];
+            if (groups.length) return latexInline(groups[groups.length - 1], ctx);
+            return '';
+        }
+      }
+
+      function latexInline(raw, ctx) {
+        const source = String(raw == null ? '' : raw);
+        let out = '';
+        let i = 0;
+        while (i < source.length) {
+          if (source.startsWith('\\(', i)) {
+            const end = latexFindMathEnd(source, i + 2, '\\)');
+            if (end > -1) { out += latexMathHtml(source.slice(i + 2, end), false, ctx); i = end + 2; continue; }
+          }
+          if (source[i] === '$' && source[i + 1] !== '$') {
+            const end = latexFindMathEnd(source, i + 1, '$');
+            if (end > -1) { out += latexMathHtml(source.slice(i + 1, end), false, ctx); i = end + 1; continue; }
+          }
+          if (source[i] === '\\') {
+            const command = /^\\([A-Za-z@]+\*?)/.exec(source.slice(i));
+            if (command) {
+              const name = command[1];
+              i += command[0].length;
+              const optional = [];
+              let group = null;
+              while (source[i] === '[') {
+                group = latexReadGroup(source, i);
+                if (!group) break;
+                optional.push(group.value);
+                i = group.end;
+              }
+              const groups = [];
+              const wanted = LATEX_INLINE_ARG_COUNT[name] || 0;
+              for (let a = 0; a < wanted; a += 1) {
+                group = latexReadGroup(source, i);
+                if (!group) break;
+                groups.push(group.value);
+                i = group.end;
+              }
+              out += latexInlineCommand(name, groups, optional, ctx);
+              continue;
+            }
+            const next = source[i + 1] || '';
+            i += 2;
+            if (next === '\\') out += '<br />';
+            else if ('&%$#_{}'.indexOf(next) > -1) out += esc(next);
+            else if (next === ',' || next === ';' || next === ':' || next === ' ' || next === '!') out += ' ';
+            continue;
+          }
+          if (source[i] === '~') { out += '&nbsp;'; i += 1; continue; }
+          if (source[i] === '{' || source[i] === '}') { i += 1; continue; }
+          if (source.startsWith('---', i)) { out += '—'; i += 3; continue; }
+          if (source.startsWith('--', i)) { out += '–'; i += 2; continue; }
+          if (source.startsWith('``', i)) { out += '“'; i += 2; continue; }
+          if (source.startsWith("''", i)) { out += '”'; i += 2; continue; }
+          out += esc(source[i]);
+          i += 1;
+        }
+        return out;
+      }
+
+      function latexHeadingBlock(kind, numbered, text, ctx) {
+        const index = LATEX_HEADINGS.indexOf(kind);
+        ctx.counters[kind] = (ctx.counters[kind] || 0) + 1;
+        for (let k = index + 1; k < LATEX_HEADINGS.length; k += 1) ctx.counters[LATEX_HEADINGS[k]] = 0;
+        let chain = LATEX_HEADINGS.slice(0, index + 1).map((name) => ctx.counters[name] || 0);
+        while (chain.length > 1 && chain[0] === 0) chain.shift();
+        const number = numbered ? chain.join('.') : '';
+        const id = 'latex-sec-' + ctx.sections.length;
+        ctx.sections.push({ kind: kind, number: number, text: text, id: id });
+        return { type: 'heading', kind: kind, number: number, text: text, id: id };
+      }
+
+      function latexMathEnvironment(name, content) {
+        let tex = String(content || '');
+        tex = tex.replace(/\\label\{[^}]*\}/g, '');
+        tex = tex.replace(/\\(?:nonumber|notag|allowdisplaybreaks)\b/g, '');
+        if (['align', 'alignat', 'flalign', 'eqnarray', 'split'].indexOf(name) > -1) {
+          return '\\begin{aligned}\n' + tex + '\n\\end{aligned}';
+        }
+        if (['gather', 'multline'].indexOf(name) > -1) {
+          return '\\begin{gathered}\n' + tex + '\n\\end{gathered}';
+        }
+        return tex;
+      }
+
+      function latexTableParts(content) {
+        let rest = String(content || '').replace(/^\s+/, '');
+        let spec = '';
+        if (rest[0] === '[') {
+          const opt = latexReadGroup(rest, 0);
+          if (opt) rest = rest.slice(opt.end).replace(/^\s+/, '');
+        }
+        const specGroup = latexReadGroup(rest, 0);
+        if (specGroup && !specGroup.optional) { spec = specGroup.value; rest = rest.slice(specGroup.end); }
+        rest = rest.replace(/\\(?:hline|toprule|midrule|bottomrule|endhead|endfirsthead|endfoot|endlastfoot)\b/g, '');
+        rest = rest.replace(/\\cline\{[^}]*\}/g, '');
+        rest = rest.replace(/\\rowcolor(?:\[[^\]]*\])?\{[^}]*\}/g, '');
+        const rows = rest.split(/\\\\/)
+          .map((row) => row.replace(/^\s*\[[^\]]*\]/, '').replace(/^\s+|\s+$/g, ''))
+          .filter((row) => row.length > 0);
+        const matrix = rows.map((row) => row.split(/(?<!\\)&/).map((cell) => cell.trim()));
+        const aligns = [];
+        for (let i = 0; i < spec.length; i += 1) {
+          if ('lcr'.indexOf(spec[i]) > -1) aligns.push({ l: 'left', c: 'center', r: 'right' }[spec[i]]);
+        }
+        return { spec: spec, aligns: aligns, rows: matrix };
+      }
+
+      function latexListHtml(env, content, ctx) {
+        const tag = env === 'enumerate' ? 'ol' : 'ul';
+        const parts = String(content || '').split(/\\item\b/).slice(1);
+        if (!parts.length) return '';
+        const items = parts.map((part) => {
+          let text = part;
+          let label = '';
+          if (env === 'description') {
+            const group = latexReadGroup(text, 0);
+            if (group) { label = group.value; text = text.slice(group.end); }
+          } else {
+            const trimmed = text.replace(/^\s+/, '');
+            if (trimmed[0] === '[') {
+              const group = latexReadGroup(trimmed, 0);
+              if (group && group.optional) { label = group.value; text = trimmed.slice(group.end); }
+            }
+          }
+          return { label: label, text: text.trim() };
+        });
+        const itemsHtml = items.map((item) => {
+          const labelHtml = item.label ? '<span class="latex-item-label">' + latexInline(item.label, ctx) + '</span>' : '';
+          return '<li>' + labelHtml + latexRenderItemContent(item.text, ctx) + '</li>';
+        }).join('');
+        return '<' + tag + ' class="latex-list' + (env === 'description' ? ' latex-description' : '') + '">' + itemsHtml + '</' + tag + '>';
+      }
+
+      function latexRenderItemContent(text, ctx) {
+        const match = /\\begin\s*\{(itemize|enumerate|description)\}/.exec(text);
+        if (!match) return latexInline(text, ctx);
+        const end = latexFindEnvEnd(text, match[1], match.index + match[0].length);
+        const before = latexInline(text.slice(0, match.index), ctx);
+        const nested = latexListHtml(match[1], text.slice(match.index + match[0].length, end.contentEnd), ctx);
+        return before + nested + latexRenderItemContent(text.slice(end.endAfter), ctx);
+      }
+
+      function latexFloatBlocks(env, content, ctx) {
+        const caption = latexPreambleCommand(content, 'caption');
+        if (env.indexOf('table') === 0) {
+          const match = /\\begin\s*\{(tabular\*?|longtable|tabu)\}/.exec(content);
+          if (match) {
+            const end = latexFindEnvEnd(content, match[1], match.index + match[0].length);
+            return [{ type: 'table', content: content.slice(match.index + match[0].length, end.contentEnd), caption: caption }];
+          }
+          return caption ? [{ type: 'paragraph', text: '\\textit{' + caption + '}' }] : [];
+        }
+        const images = [];
+        const re = /\\includegraphics(?:\[([^\]]*)\])?\s*\{([^}]*)\}/g;
+        let match;
+        while ((match = re.exec(content))) images.push({ options: match[1] || '', src: match[2].trim() });
+        return [{ type: 'figure', images: images, caption: caption }];
+      }
+
+      function latexEnvBlocks(env, content, ctx) {
+        const name = env.replace(/\*$/, '');
+        if (name === 'document') return latexParseBlocks(content, ctx);
+        if (name === 'itemize' || name === 'enumerate' || name === 'description') {
+          return [{ type: 'list', env: name, content: content }];
+        }
+        if (name === 'thebibliography') return [{ type: 'bibliography', content: content }];
+        if (['equation', 'displaymath', 'math'].indexOf(name) > -1) {
+          return [{ type: 'math', tex: latexMathEnvironment(name, content) }];
+        }
+        if (['align', 'alignat', 'flalign', 'eqnarray', 'gather', 'multline', 'split'].indexOf(name) > -1) {
+          return [{ type: 'math', tex: latexMathEnvironment(name, content) }];
+        }
+        if (name === 'verbatim' || name === 'lstlisting' || name === 'minted') {
+          let code = content;
+          if (name === 'minted') {
+            const language = latexReadGroup(code, 0);
+            if (language) code = code.slice(language.end);
+          }
+          return [{ type: 'verbatim', content: code.replace(/^\n/, '').replace(/\s+$/, '') }];
+        }
+        if (['tabular', 'tabular*', 'longtable', 'array', 'tabu'].indexOf(name) > -1) {
+          return [{ type: 'table', content: content, caption: '' }];
+        }
+        if (name === 'figure' || name === 'table') return latexFloatBlocks(name, content, ctx);
+        if (name === 'abstract') return [{ type: 'abstract', content: content }];
+        if (name === 'quote' || name === 'quotation' || name === 'verse') return [{ type: 'quote', content: content }];
+        if (name === 'center') return [{ type: 'center', content: content }];
+        return latexParseBlocks(content, ctx);
+      }
+
+      function latexParseBlocks(body, ctx) {
+        const blocks = [];
+        let paragraph = '';
+        function flush() {
+          const text = paragraph.trim();
+          paragraph = '';
+          if (text) blocks.push({ type: 'paragraph', text: text });
+        }
+        let i = 0;
+        while (i < body.length) {
+          const rest = body.slice(i);
+          if (body[i] === '\n' && /^\s*\n/.test(body.slice(i + 1, i + 40))) { flush(); i += 1; continue; }
+          const begin = /^\\begin\s*\{([^}]+)\}/.exec(rest);
+          if (begin) {
+            flush();
+            const contentStart = i + begin[0].length;
+            const end = latexFindEnvEnd(body, begin[1], contentStart);
+            blocks.push.apply(blocks, latexEnvBlocks(begin[1], body.slice(contentStart, end.contentEnd), ctx));
+            i = end.endAfter;
+            continue;
+          }
+          const heading = /^\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)(\*?)\s*\{/.exec(rest);
+          if (heading) {
+            flush();
+            const group = latexReadGroup(body, i + heading[0].length - 1);
+            if (!group) { i += heading[0].length; continue; }
+            blocks.push(latexHeadingBlock(heading[1], !heading[2], group.value, ctx));
+            i = group.end;
+            continue;
+          }
+          if (rest.startsWith('\\[')) {
+            flush();
+            const end = body.indexOf('\\]', i + 2);
+            blocks.push({ type: 'math', tex: body.slice(i + 2, end === -1 ? body.length : end) });
+            i = end === -1 ? body.length : end + 2;
+            continue;
+          }
+          if (rest.startsWith('$$')) {
+            flush();
+            const end = body.indexOf('$$', i + 2);
+            blocks.push({ type: 'math', tex: body.slice(i + 2, end === -1 ? body.length : end) });
+            i = end === -1 ? body.length : end + 2;
+            continue;
+          }
+          const simple = /^\\(maketitle|tableofcontents|newpage|clearpage|pagebreak|noindent|centering|raggedright|raggedleft|bigskip|medskip|smallskip|vfill|hfill|appendix|bibliography|bibliographystyle|printbibliography|printindex)(\*?)\s*/.exec(rest);
+          if (simple) {
+            const name = simple[1];
+            i += simple[0].length;
+            if (body[i] === '{') {
+              const group = latexReadGroup(body, i);
+              if (group) i = group.end;
+            }
+            if (name === 'maketitle') { flush(); blocks.push({ type: 'title' }); }
+            else if (name === 'tableofcontents') { flush(); blocks.push({ type: 'toc' }); }
+            else if (name === 'newpage' || name === 'clearpage' || name === 'pagebreak') { flush(); blocks.push({ type: 'pagebreak' }); }
+            else if (name === 'appendix') { flush(); blocks.push({ type: 'heading', kind: 'part', number: '', text: 'Appendix', id: 'latex-appendix' }); }
+            continue;
+          }
+          const lineEnd = body.indexOf('\n', i);
+          const chunk = body.slice(i, lineEnd === -1 ? body.length : lineEnd + 1);
+          if (!chunk) break;
+          paragraph += chunk;
+          i += chunk.length;
+        }
+        flush();
+        return blocks;
+      }
+
+      function latexBlocksHtml(blocks, ctx) {
+        return blocks.map((block) => latexBlockHtml(block, ctx)).join('');
+      }
+
+      function latexBlockHtml(block, ctx) {
+        if (block.type === 'heading') {
+          const order = LATEX_HEADINGS.indexOf(block.kind);
+          const level = Math.max(1, Math.min(5, order - 1));
+          return '<h' + level + ' class="latex-heading latex-h' + level + '" id="' + escAttr(block.id) + '">' +
+            (block.number ? '<span class="latex-num">' + esc(block.number) + '</span>' : '') +
+            latexInline(block.text, ctx) + '</h' + level + '>';
+        }
+        if (block.type === 'paragraph') return '<p class="latex-p">' + latexInline(block.text, ctx) + '</p>';
+        if (block.type === 'math') return latexMathHtml(block.tex, true, ctx);
+        if (block.type === 'list') return latexListHtml(block.env, block.content, ctx);
+        if (block.type === 'verbatim') return '<pre class="latex-verbatim">' + esc(block.content) + '</pre>';
+        if (block.type === 'quote') return '<blockquote class="latex-quote">' + latexBlocksHtml(latexParseBlocks(block.content, ctx), ctx) + '</blockquote>';
+        if (block.type === 'center') return '<div class="latex-center">' + latexBlocksHtml(latexParseBlocks(block.content, ctx), ctx) + '</div>';
+        if (block.type === 'abstract') {
+          return '<div class="latex-abstract"><span class="latex-abstract-title">Abstract</span>' +
+            latexBlocksHtml(latexParseBlocks(block.content, ctx), ctx) + '</div>';
+        }
+        if (block.type === 'table') {
+          const parts = latexTableParts(block.content);
+          const header = parts.rows[0] || [];
+          const bodyRows = parts.rows.slice(1);
+          const alignFor = (index) => (parts.aligns[index] ? ' style="text-align:' + parts.aligns[index] + '"' : '');
+          let html = '<div class="latex-table-wrap"><table class="latex-table">';
+          if (block.caption) html += '<caption>' + latexInline(block.caption, ctx) + '</caption>';
+          if (header.length) {
+            html += '<thead><tr>' + header.map((cell, index) => '<th' + alignFor(index) + '>' + latexInline(cell, ctx) + '</th>').join('') + '</tr></thead>';
+          }
+          html += '<tbody>' + bodyRows.map((row) => '<tr>' + row.map((cell, index) => '<td' + alignFor(index) + '>' + latexInline(cell, ctx) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+          return html;
+        }
+        if (block.type === 'figure') {
+          const imagesHtml = block.images.map((image) => {
+            const widthMatch = /width\s*=\s*([\d.]+)\s*\\?(?:textwidth|linewidth|columnwidth)/.exec(image.options || '');
+            const style = widthMatch ? ' style="max-width:' + Math.min(100, Math.round(Number(widthMatch[1]) * 100)) + '%"' : '';
+            const remote = /^(?:https?:|data:)/i.test(image.src);
+            return '<img alt="' + escAttr(image.src) + '" data-src="' + escAttr(image.src) + '"' + style +
+              (remote ? ' src="' + escAttr(image.src) + '"' : '') + ' />';
+          }).join('');
+          return '<figure class="latex-figure">' + imagesHtml +
+            (block.caption ? '<figcaption>' + latexInline(block.caption, ctx) + '</figcaption>' : '') + '</figure>';
+        }
+        if (block.type === 'bibliography') {
+          const items = block.content.split(/\\bibitem\b/).slice(1).map((item) => {
+            const group = latexReadGroup(item, 0);
+            const text = group ? item.slice(group.end) : item;
+            return '<li>' + latexInline(text.trim(), ctx) + '</li>';
+          }).join('');
+          return '<h2 class="latex-heading latex-h1">References</h2><ol class="latex-list">' + items + '</ol>';
+        }
+        if (block.type === 'toc') {
+          if (!ctx.sections.length) return '';
+          return '<div class="latex-toc"><div class="latex-toc-title">Contents</div>' +
+            ctx.sections.map((section) => {
+              const depth = Math.max(1, Math.min(5, LATEX_HEADINGS.indexOf(section.kind)));
+              return '<div class="latex-toc-item latex-toc-' + depth + '"><span>' +
+                (section.number ? esc(section.number) + '  ' : '') + latexInline(section.text, ctx) +
+                '</span><span class="latex-toc-dots"></span></div>';
+            }).join('') + '</div>';
+        }
+        if (block.type === 'title') {
+          if (!ctx.meta.title && !ctx.meta.author) return '';
+          return '<div class="latex-title-block"><h1>' + latexInline(ctx.meta.title || '', ctx) + '</h1>' +
+            (ctx.meta.author ? '<p class="latex-author">' + latexInline(ctx.meta.author, ctx) + '</p>' : '') +
+            (ctx.meta.date ? '<p class="latex-date">' + latexInline(ctx.meta.date, ctx) + '</p>' : '') + '</div>';
+        }
+        return '';
+      }
+
+      async function renderLatex(text, file, seq) {
+        releaseMarkdownImages();
+        const source = String(text || '
+');
+        const head = '<div class="page-head">' +
+          '<div><h2><span class="ext-badge sys">TEX</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
+          '<div class="head-chips"><span class="chip">LaTeX document</span><span class="chip">' + fmtNumber(source.split('\n').length) + ' lines</span><span class="chip">' + fmtBytes(source.length) + '</span></div>' +
+          '</div>';
+
+        let katex = null;
+        try { katex = await ensureKatex(); } catch (err) { katex = null; }
+        if (seq !== state.loadSeq) return;
+
+        const clean = latexStripComments(source);
+        const documentStart = clean.indexOf('\\begin{document}');
+        const preamble = documentStart > -1 ? clean.slice(0, documentStart) : clean;
+        let body = documentStart > -1 ? clean.slice(documentStart + '\\begin{document}'.length) : clean;
+        const documentEnd = body.indexOf('\\end{document}');
+        if (documentEnd > -1) body = body.slice(0, documentEnd);
+        const meta = latexPreamble(preamble);
+        const ctx = { katex: katex, macros: meta.macros, meta: meta, sections: [], counters: {}, footnotes: [] };
+
+        let blocks = [];
+        try { blocks = latexParseBlocks(body, ctx); } catch (err) { blocks = [{ type: 'verbatim', content: body }]; }
+
+        const pages = [[]];
+        blocks.forEach((block) => {
+          if (block.type === 'pagebreak') {
+            if (pages[pages.length - 1].length) pages.push([]);
+            return;
+          }
+          if (block.type === 'heading' || block.type === 'math' || block.type === 'list' || block.type === 'table' || block.type === 'figure') pages[pages.length - 1].push(block);
+          else pages[pages.length - 1].push(block);
+        });
+        if (!pages[0].length && pages.length > 1) pages.shift();
+
+        const pageHtmls = pages.map((pageBlocks, index) => {
+          const inner = pageBlocks.map((block) => latexBlockHtml(block, ctx)).join('');
+          const footnotes = index === pages.length - 1 && ctx.footnotes.length
+            ? '<ol class="latex-footnotes">' + ctx.footnotes.map((note) => '<li>' + note + '</li>').join('') + '</ol>'
+            : '';
+          return '<div class="latex-page"><div class="latex-page-body">' + inner + '</div>' + footnotes +
+            '<div class="latex-page-num">' + (index + 1) + ' / ' + pages.length + '</div></div>';
+        });
+
+        const packagesHtml = meta.packages.length
+          ? meta.packages.map((pkg) => '<span class="latex-pkg">' + esc(pkg.name) +
+            (pkg.options.length ? '<small>' + esc(pkg.options.join(',')) + '</small>' : '') + '</span>').join('')
+          : '<span class="latex-pkg none">none declared</span>';
+        const metaRow = (label, value) => '<div class="latex-meta-row"><span>' + esc(label) + '</span><b>' + esc(String(value)) + '</b></div>';
+        const equationCount = (body.match(/\\(?:begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\}|\[)/g) || []).length;
+        const tableCount = (body.match(/\\begin\{tabular\*?\}/g) || []).length;
+        const figureCount = (body.match(/\\includegraphics/g) || []).length;
+        const wordCount = (body.replace(/\\[a-zA-Z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})?/g, ' ').match(/[A-Za-z0-9]+/g) || []).length;
+
+        els.content.innerHTML = head +
+          '<div class="latex-layout">' +
+          '<aside class="latex-side">' +
+          '<div class="card"><div class="panel-title" style="padding:12px 13px 2px">Packages <span class="count">' + meta.packages.length + '</span></div>' +
+          '<div class="latex-pkg-list">' + packagesHtml + '</div></div>' +
+          '<div class="card"><div class="panel-title" style="padding:12px 13px 2px">Document</div>' +
+          '<div class="latex-meta-list">' +
+          metaRow('Class', meta.docClass || 'article') +
+          (meta.options.length ? metaRow('Options', meta.options.join(', ')) : '') +
+          metaRow('Pages', pages.length) +
+          metaRow('Blocks', blocks.length) +
+          metaRow('Equations', equationCount) +
+          metaRow('Tables', tableCount) +
+          metaRow('Figures', figureCount) +
+          metaRow('Words', fmtNumber(wordCount)) +
+          '</div></div>' +
+          '</aside>' +
+          '<div class="latex-pages">' +
+          (katex ? '' : '<div class="alert alert-warn" style="width:100%"><span class="a-ico">!</span><div><strong>Math renderer unavailable</strong><p>Formulas are shown as LaTeX source because KaTeX could not load.</p></div></div>') +
+          pageHtmls.join('') +
+          '</div></div>';
+
+        // Figures referenced with \includegraphics are read from the same folder
+        // as the .tex file, then shown from a local blob URL.
+        const figureImages = Array.prototype.slice.call(els.content.querySelectorAll('.latex-figure img[data-src]'));
+        for (const image of figureImages) {
+          const src = image.getAttribute('data-src') || '';
+          if (!src || /^(?:https?:|data:)/i.test(src)) continue;
+          const resolved = resolveMarkdownAssetPath(file.path, src);
+          const asset = await readMarkdownAsset(resolved);
+          if (seq !== state.loadSeq) return;
+          if (!asset) {
+            const note = document.createElement('span');
+            note.className = 'latex-img-missing';
+            note.textContent = 'Figure not found: ' + src;
+            if (image.parentNode) image.parentNode.replaceChild(note, image);
+            continue;
+          }
+          const url = URL.createObjectURL(asset);
+          state.mdImageUrls.push(url);
+          image.src = url;
+          image.setAttribute('data-source', resolved);
+        }
+      }
+
       // Resolve a relative Markdown image path against the Markdown file's own
       // folder. Leading "/" is treated as the folder root. Query strings and
       // fragments are dropped, and percent-encoding is decoded for lookups.

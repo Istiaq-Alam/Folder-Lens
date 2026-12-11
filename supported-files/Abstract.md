@@ -1,6 +1,6 @@
 <div align="center">
 
-![Folder Lens social preview](assets/og-image.jpg)
+<img width="1200" height="630" alt="og-image" src="https://github.com/user-attachments/assets/7ba5f03b-9869-4259-a31d-bf1883db0e90" />
 
 **Open a local folder. See your project clearly.**
 
