@@ -1434,13 +1434,18 @@
       font-size: 17px
     }
 
-    .landing-drop b {
+    .landing-drop-copy {
+      display: block;
+      min-width: 0
+    }
+
+    .landing-drop-copy b {
       display: block;
       font-size: 12.5px;
       margin-bottom: 3px
     }
 
-    .landing-drop span {
+    .landing-drop-copy span {
       display: block;
       font-size: 11.5px;
       color: var(--dim);
@@ -11644,7 +11649,70 @@
       /* =========================================================
          Empty / error states
          ========================================================= */
+      // Groups shown on the landing page's supported-format panel. Only keys
+      // that exist in EXT_META are rendered, so this stays in sync with the
+      // actual previewer registry.
+      const LANDING_GROUPS = [
+        { title: 'Purpose-built previews', exts: ['css', 'scss', 'sass', 'less', 'styl', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'sql', 'json', 'md', 'markdown', 'csv', 'tsv', 'ipynb', 'pdf', 'html', 'xml', 'yaml', 'tex'] },
+        { title: 'Code call graphs', exts: ['py', 'go', 'c', 'cpp', 'rb', 'rs', 'java', 'kt', 'dart', 'swift', 'sh', 'bash'] },
+        { title: 'More languages', exts: ['h', 'cc', 'cxx', 'hpp', 'hh', 'hxx', 'cs', 'kts', 'scala', 'groovy', 'gradle', 'm', 'mm', 'lua', 'pl', 'pm', 'r', 'jl', 'hs', 'erl', 'ex', 'exs', 'clj', 'cljs', 'php', 'pyw', 'nim', 'zig', 'asm', 's', 'sol', 'f', 'f90', 'vb', 'pas'] },
+        { title: 'Markup & templates', exts: ['htm', 'xhtml', 'svg', 'xsl', 'xslt', 'xsd', 'vue', 'svelte', 'astro', 'hbs', 'ejs', 'pug', 'twig', 'mdx'] },
+        { title: 'Data, config & docs', exts: ['jsonc', 'json5', 'yml', 'toml', 'ini', 'cfg', 'conf', 'properties', 'txt', 'log', 'diff', 'patch', 'graphql', 'gql', 'proto'] },
+        { title: 'Build files', exts: ['makefile', 'dockerfile', 'cmake', 'mk'] }
+      ];
+      const LANDING_FILE_NAMES = { makefile: 'Makefile', dockerfile: 'Dockerfile', cmake: 'CMakeLists.txt', mk: '.mk' };
+
+      function supportedGroupHtml() {
+        return LANDING_GROUPS.map((group) => {
+          const tags = group.exts.filter((ext) => EXT_META[ext]).map((ext) => {
+            const meta = EXT_META[ext];
+            const name = LANDING_FILE_NAMES[ext] || ext;
+            return '<span class="file-tag" title="' + escAttr(meta.name) + '"><span class="ext-badge ' + escAttr(meta.badge) + '">' +
+              esc(meta.label) + '</span>' + esc(name) + '</span>';
+          }).join('');
+          if (!tags) return '';
+          return '<div class="supported-group"><h3>' + esc(group.title) + '</h3><div class="supported-tags">' + tags + '</div></div>';
+        }).join('');
+      }
+
+      function landingHtml() {
+        return '<div class="landing">' +
+          '<section class="landing-main">' +
+          '<div class="landing-eyebrow">Local file visualizer</div>' +
+          '<h1 class="landing-title">Folder Lens</h1>' +
+          '<p class="landing-tagline">Open a local folder. See your project clearly.</p>' +
+          '<p class="landing-desc">Open a local folder and explore code in almost any language, plus markup, config, CSV, JSON, Markdown and PDFs as readable, interactive previews.</p>' +
+          '<div class="landing-actions">' +
+          '<button type="button" class="btn landing-primary" data-action="open-folder">' + (USES_FILE_FALLBACK ? 'Open Files' : 'Open Folder') + '</button>' +
+          '<button type="button" class="btn" data-action="load-demo">Preview Demo</button>' +
+          '</div>' +
+          '<button type="button" class="landing-drop" data-action="open-folder">' +
+          '<span class="landing-drop-icon">⇪</span>' +
+          '<span class="landing-drop-copy"><b>Drag &amp; drop a folder or a file</b><span>Drop it anywhere on this page — the preview opens instantly. You can also paste a GitHub repo URL in the header.</span></span>' +
+          '</button>' +
+          '<ol class="landing-steps">' +
+          '<li><b>Pick a source</b>Open a folder, drop one in, or paste a GitHub repository link.</li>' +
+          '<li><b>Click any file</b>Graphs, tables, palettes, rendered Markdown, PDFs and LaTeX pages.</li>' +
+          '<li><b>Inspect &amp; export</b>Switch to source, edit, or export a clean HTML snapshot.</li>' +
+          '</ol>' +
+          '<figure class="landing-demo">' +
+          '<img src="assets/demo-tour.gif" alt="Animated tour: open a folder, preview JSON, PDF and LaTeX, and switch themes" loading="lazy" width="1200" height="750" />' +
+          '<figcaption><span class="live-dot"></span>12-second tour — open a folder, preview files, and switch themes. Nothing leaves your browser.</figcaption>' +
+          '</figure>' +
+          '</section>' +
+          '<aside class="landing-side">' +
+          '<div class="card supported-card">' +
+          '<div class="supported-head"><h2>Supported files</h2><span class="count">' + Object.keys(EXT_META).length + ' formats</span></div>' +
+          '<p class="supported-sub">Every file in a folder is listed. Click one for a purpose-built preview, from call graphs to rendered PDF pages.</p>' +
+          '<div class="supported-groups">' + supportedGroupHtml() + '</div>' +
+          '<div class="supported-foot">node_modules, .git and vendor are skipped. PDFs are the only binary format previewed.</div>' +
+          '</div>' +
+          '</aside>' +
+          '</div>';
+      }
+
       function emptyHtml(title, message) {
+        if (!title && !message) return landingHtml();
         return '<div class="empty">' +
           '<div class="empty-icon">◈</div>' +
           '<h2>' + esc(title || 'Visualize your project folder') + '</h2>' +
