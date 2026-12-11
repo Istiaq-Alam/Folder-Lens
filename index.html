@@ -810,6 +810,24 @@
       white-space: nowrap
     }
 
+    .repo-clear-btn {
+      padding: 7px 9px;
+      font-size: 11px;
+      white-space: nowrap;
+      color: #fca5a5;
+      border-color: #7f1d1d66
+    }
+
+    .repo-clear-btn:hover {
+      color: #fecaca;
+      border-color: #b91c1c;
+      background: #2a1010
+    }
+
+    .repo-clear-btn[hidden] {
+      display: none
+    }
+
     .export-btn {
       height: 30px;
       padding: 0 11px;
@@ -4713,6 +4731,8 @@
             <input id="repo-input" type="text" inputmode="url" placeholder="Paste a GitHub repo URL…"
               spellcheck="false" aria-label="GitHub repository URL" />
             <button type="submit" class="btn repo-load-btn" title="Open the GitHub repository">Open</button>
+            <button type="button" class="btn repo-clear-btn" id="repo-clear"
+              title="Clear the repository link and go back to local files" hidden>Clear</button>
           </form>
           <button type="button" class="btn export-btn" id="export-btn" data-action="export-snapshot" disabled
             title="Download the current preview as a standalone HTML file">
@@ -4969,6 +4989,7 @@
         exportBtn: $('#export-btn'),
         repoForm: $('#repo-load'),
         repoInput: $('#repo-input'),
+        repoClear: $('#repo-clear'),
         themeBtn: $('#theme-toggle'),
         refreshBtn: $('#refresh-folder'),
         content: $('#content'),
@@ -5556,7 +5577,7 @@
               primaryBorderColor: '#3b4a5e',
               secondaryColor: '#1e293b',
               tertiaryColor: '#111827',
-              lineColor: '#7d8da3',
+              lineColor: '#818cf8',
               edgeLabelBackground: '#0f1216',
               fontSize: '12px'
             },
@@ -5843,6 +5864,7 @@
           els.refreshBtn.title = label;
           els.refreshBtn.setAttribute('aria-label', label);
         }
+        updateRepoControls();
       }
 
       function updateTopbar() {
@@ -7644,7 +7666,7 @@
         });
         const mainFns = functions.filter((fn) => fn.name.toLowerCase() === 'main');
         const regularFns = functions.filter((fn) => fn.name.toLowerCase() !== 'main');
-        code += '\n  classDef fn fill:#151b24,stroke:#3b4a5e,stroke-width:1px,color:#e2e8f0;\n';
+                  code += '\n  classDef fn fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
         if (regularFns.length) code += '  class ' + regularFns.map((fn) => 'fn' + fn.id).join(',') + ' fn;\n';
         if (mainFns.length) {
           code += '  classDef mainNode fill:#2b2110,stroke:#f59e0b,stroke-width:2px,color:#fde68a;\n';
@@ -7833,7 +7855,7 @@
         });
         const mainIndexes = parsed.functions.map((fn, index) => (fn.name.toLowerCase() === 'main' ? index : -1)).filter((index) => index !== -1);
         const regularIndexes = parsed.functions.map((fn, index) => index).filter((index) => mainIndexes.indexOf(index) === -1);
-        code += '\n  classDef sh fill:#151b24,stroke:#3b4a5e,stroke-width:1px,color:#e2e8f0;\n';
+                  code += '\n  classDef sh fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
         if (regularIndexes.length) code += '  class ' + regularIndexes.map((index) => 'sh' + index).join(',') + ' sh;\n';
         if (mainIndexes.length) {
           code += '  classDef mainNode fill:#2b2110,stroke:#f59e0b,stroke-width:2px,color:#fde68a;\n';
@@ -8286,7 +8308,7 @@
         });
         const mainIndexes = functions.map((fn, index) => (fn.name === 'main' ? index : -1)).filter((index) => index !== -1);
         const regular = functions.map((fn, index) => index).filter((index) => mainIndexes.indexOf(index) === -1);
-        code += '\n  classDef cg fill:#121a23,stroke:#3b4a5e,stroke-width:1px,color:#e2e8f0;\n';
+        code += '\n  classDef cg fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
         if (regular.length) code += '  class ' + regular.map((index) => 'cg' + index).join(',') + ' cg;\n';
         if (mainIndexes.length) {
           code += '  classDef cgMain fill:#2b2110,stroke:#f59e0b,stroke-width:2px,color:#fde68a;\n';
@@ -8318,9 +8340,15 @@
           }
           const rect = viewport.getBoundingClientRect();
           if (!width || !height) return;
-          const pad = 48;
-          const k = Math.max(0.15, Math.min((rect.width - pad) / width, (rect.height - pad) / height, 1.6));
-          transform = { k: k, x: (rect.width - width * k) / 2 - minX * k, y: (rect.height - height * k) / 2 - minY * k };
+          const pad = 36;
+          const fitK = Math.min((rect.width - pad) / width, (rect.height - pad) / height, 1.4);
+          // Never shrink below a readable node size: a wide graph stays pannable
+          // instead of collapsing into an unreadable cluster.
+          const k = Math.max(0.62, fitK);
+          const overflows = width * k > rect.width - pad || height * k > rect.height - pad;
+          transform = overflows
+            ? { k: k, x: pad / 2 - minX * k, y: pad / 2 - minY * k }
+            : { k: k, x: (rect.width - width * k) / 2 - minX * k, y: (rect.height - height * k) / 2 - minY * k };
           apply();
         }
         function zoomBy(factor, center) {
@@ -10283,6 +10311,32 @@
         });
       }
 
+      function updateRepoControls() {
+        if (!els.repoClear) return;
+        els.repoClear.hidden = !(state.github || (els.repoInput && els.repoInput.value.trim()));
+      }
+
+      // Clears the repository input, the ?repo= / /https://github.com/... part of
+      // the page URL, and any repository preview, leaving a fresh welcome screen
+      // for opening a local folder.
+      async function clearRepoLink() {
+        if (els.repoInput) els.repoInput.value = '';
+        try {
+          let base = location.pathname || '/';
+          try { base = decodeURIComponent(base); } catch (err) { /* keep raw */ }
+          base = base.replace(/\/?(?:https?:\/\/)?(?:www\.)?github\.com\/.*$/i, '');
+          base = base.replace(/\/+$/, '') || '/';
+          history.replaceState(null, '', base);
+        } catch (err) { /* history may be unavailable */ }
+        if (state.github) {
+          await closeFolder();
+        } else if (!state.files.length) {
+          renderEmpty();
+        }
+        updateRepoControls();
+        toast('Repository link cleared — open a local folder to continue');
+      }
+
       if (els.repoForm) {
         els.repoForm.addEventListener('submit', (event) => {
           event.preventDefault();
@@ -10290,6 +10344,12 @@
           if (!value) { els.repoInput.focus(); return; }
           loadGithubRepo(value);
         });
+      }
+      if (els.repoInput) {
+        els.repoInput.addEventListener('input', updateRepoControls);
+      }
+      if (els.repoClear) {
+        els.repoClear.addEventListener('click', () => { clearRepoLink(); });
       }
 
       els.fallbackInput.addEventListener('change', () => {
