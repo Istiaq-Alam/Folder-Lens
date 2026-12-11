@@ -1,6 +1,8 @@
 <div align="center">
 
-<img alt="og-image" src="https://github.com/user-attachments/assets/7ba5f03b-9869-4259-a31d-bf1883db0e90" />
+
+<img width="900" height="570" alt="demo-tour" src="https://github.com/user-attachments/assets/92226478-443e-4b75-a027-d6d696b4535d" />
+
 
 
 **Open a local folder. See your project clearly.**
