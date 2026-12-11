@@ -2841,6 +2841,29 @@
       border: 1px solid #272c34
     }
 
+    .markdown-body img.md-local-image {
+      display: block;
+      height: auto;
+      margin: 14px 0;
+      background: #0a0d11
+    }
+
+    .md-img-missing {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
+      padding: 8px 11px;
+      border: 1px dashed #3a4351;
+      border-radius: 8px;
+      background: #0b0e12;
+      color: var(--dim);
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      word-break: break-all
+    }
+
     .markdown-body .task-list-item {
       list-style: none;
       margin-left: -1.3em
@@ -4953,6 +4976,8 @@
         lastSize: 0,
         dirHandle: null,
         isDemo: false,
+        assetFiles: null,
+        mdImageUrls: [],
         activeData: null,
         pdfDoc: null,
         pdfZoom: 1,
@@ -5743,6 +5768,7 @@
         files.sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }));
         state.rootName = rootName || '';
         state.files = files;
+        state.assetFiles = null;
         state.fileIndex = new Map(files.map((file) => [file.path, file]));
         state.tree = buildTree(files);
         statTree(state.tree);
@@ -5979,21 +6005,26 @@
 
       function filesFromFileList(list) {
         const all = Array.prototype.slice.call(list);
-        if (!all.length) return { files: [], rootName: '', totalSize: 0 };
+        if (!all.length) return { files: [], assets: new Map(), rootName: '', totalSize: 0 };
         const firstRel = all[0].webkitRelativePath || '';
         const rootName = firstRel.indexOf('/') > -1 ? firstRel.split('/')[0] : '';
         const files = [];
+        const assets = new Map();
         const seen = new Set();
         let totalSize = 0;
         all.forEach((file) => {
-          if (files.length >= MAX_SCAN_FILES) return;
-          const ext = extOf(file.name);
-          if (!SUPPORTED_SET.has(ext)) return;
           const rel = file.webkitRelativePath || file.name;
           let path = rel;
           if (rootName && rel.indexOf(rootName + '/') === 0) path = rel.slice(rootName.length + 1);
           const segments = path.split('/');
           if (segments.slice(0, -1).some((seg) => IGNORED_DIRS.has(seg.toLowerCase()))) return;
+          // Keep non-previewable files (images and other assets) addressable by
+          // path so relative Markdown images can still be resolved from a
+          // file-list session, which has no directory handle.
+          if (!assets.has(path)) assets.set(path, file);
+          if (files.length >= MAX_SCAN_FILES) return;
+          const ext = extOf(file.name);
+          if (!SUPPORTED_SET.has(ext)) return;
           if (seen.has(path)) return;
           seen.add(path);
           totalSize += file.size || 0;
@@ -6005,7 +6036,7 @@
             handle: null
           });
         });
-        return { files: files, rootName: rootName, totalSize: totalSize };
+        return { files: files, assets: assets, rootName: rootName, totalSize: totalSize };
       }
 
       function loadFallbackFiles(list) {
@@ -6014,6 +6045,7 @@
         state.dirHandle = null;
         state.isDemo = false;
         applyLoadedFiles(parsed.files, parsed.rootName, parsed.totalSize);
+        state.assetFiles = parsed.assets;
         if (!parsed.files.length) {
           clearSession();
           renderEmpty();
@@ -6084,6 +6116,7 @@
         state.expanded = new Set();
         state.dirHandle = null;
         state.isDemo = false;
+        state.assetFiles = null;
         state.active = null;
         state.activeText = '';
         state.activeData = null;
