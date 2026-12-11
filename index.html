@@ -4265,7 +4265,18 @@
     }
 
     .edit-highlight .hljs {
-      background: transparent !important
+      background: transparent !important;
+      /* The highlight.js theme adds 12px padding to .hljs; left in place it
+         offsets the coloured text from the transparent textarea, so the caret
+         lands beside a different character than the one you clicked. */
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible
+    }
+
+    .raw-code code.hljs {
+      padding: 0;
+      background: transparent
     }
 
     .raw-scroll {
