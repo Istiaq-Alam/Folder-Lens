@@ -894,7 +894,7 @@
       }
     }
 
-          @media (max-width:820px) {
+    @media (max-width:820px) {
       .theme-btn .lbl {
         display: none
       }
@@ -5853,14 +5853,14 @@
           <span class="crumb-root">No file selected</span>
         </div>
         <div class="top-actions">
-          <button type="button" class="btn theme-btn" id="theme-toggle" aria-live="polite"
-            title="Switch to light mode" aria-label="Switch to light mode">
+          <button type="button" class="btn theme-btn" id="theme-toggle" aria-live="polite" title="Switch to light mode"
+            aria-label="Switch to light mode">
             <span class="theme-ico" aria-hidden="true">☀</span><span class="lbl">Light</span>
           </button>
           <form class="repo-load" id="repo-load" autocomplete="off"
             title="Paste a public GitHub repository URL to preview it without cloning">
-            <input id="repo-input" type="text" inputmode="url" placeholder="Paste a GitHub repo URL…"
-              spellcheck="false" aria-label="GitHub repository URL" />
+            <input id="repo-input" type="text" inputmode="url" placeholder="Paste a GitHub repo URL…" spellcheck="false"
+              aria-label="GitHub repository URL" />
             <button type="submit" class="btn repo-load-btn" title="Open the GitHub repository">Open</button>
             <button type="button" class="btn repo-clear-btn" id="repo-clear"
               title="Clear the repository link and go back to local files" hidden>Clear</button>
@@ -8831,7 +8831,7 @@
         });
         const mainFns = functions.filter((fn) => fn.name.toLowerCase() === 'main');
         const regularFns = functions.filter((fn) => fn.name.toLowerCase() !== 'main');
-                  code += '\n  classDef fn fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
+        code += '\n  classDef fn fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
         if (regularFns.length) code += '  class ' + regularFns.map((fn) => 'fn' + fn.id).join(',') + ' fn;\n';
         if (mainFns.length) {
           code += '  classDef mainNode fill:#2b2110,stroke:#f59e0b,stroke-width:2px,color:#fde68a;\n';
@@ -9021,7 +9021,7 @@
         });
         const mainIndexes = parsed.functions.map((fn, index) => (fn.name.toLowerCase() === 'main' ? index : -1)).filter((index) => index !== -1);
         const regularIndexes = parsed.functions.map((fn, index) => index).filter((index) => mainIndexes.indexOf(index) === -1);
-                  code += '\n  classDef sh fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
+        code += '\n  classDef sh fill:#131b26,stroke:#38bdf8,stroke-width:1.6px,color:#e2e8f0;\n';
         if (regularIndexes.length) code += '  class ' + regularIndexes.map((index) => 'sh' + index).join(',') + ' sh;\n';
         if (mainIndexes.length) {
           code += '  classDef mainNode fill:#2b2110,stroke:#f59e0b,stroke-width:2px,color:#fde68a;\n';
@@ -9679,16 +9679,16 @@
           if (!graphStage) return;
           const result = await mermaid.render('folderlens-code-' + file.ext + '-' + Date.now(), codeGraphMermaid(functions));
           if (seq !== state.loadSeq) return;
-            graphStage.innerHTML = typeof result === 'string' ? result : result.svg;
-            adoptMermaidStyles(graphStage);
-            const svg = graphStage.querySelector('svg');
-            if (svg) {
-              svg.removeAttribute('height');
-              svg.style.maxWidth = 'none';
-              svg.style.height = 'auto';
-              svg.style.display = 'block';
-            }
-            graphStage.querySelectorAll('.node').forEach((nodeEl) => {
+          graphStage.innerHTML = typeof result === 'string' ? result : result.svg;
+          adoptMermaidStyles(graphStage);
+          const svg = graphStage.querySelector('svg');
+          if (svg) {
+            svg.removeAttribute('height');
+            svg.style.maxWidth = 'none';
+            svg.style.height = 'auto';
+            svg.style.display = 'block';
+          }
+          graphStage.querySelectorAll('.node').forEach((nodeEl) => {
             const match = (nodeEl.id || '').match(/cg(\d+)/);
             if (!match) return;
             nodeEl.addEventListener('click', (event) => {
