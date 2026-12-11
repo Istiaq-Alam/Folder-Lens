@@ -11488,6 +11488,52 @@
         return '';
       }
 
+      // Rough height (in text lines) of a parsed LaTeX block. Good enough to
+      // split a long document into PDF-style pages without measuring the DOM.
+      const LATEX_PAGE_LINES = 34;
+
+      function latexEstimateLines(block, ctx) {
+        if (block.type === 'heading') return 2.4;
+        if (block.type === 'paragraph') return Math.max(1, Math.ceil(String(block.text).length / 92)) + 0.7;
+        if (block.type === 'math') return 3.2;
+        if (block.type === 'list') {
+          const items = (String(block.content).match(/\\item\b/g) || []).length || 1;
+          return items * 1.5 + 0.6;
+        }
+        if (block.type === 'table') {
+          const rows = (String(block.content).match(/\\\\/g) || []).length + 1;
+          return rows * 1.4 + 1.6;
+        }
+        if (block.type === 'figure') return 9;
+        if (block.type === 'verbatim') return String(block.content).split('\n').length + 1.2;
+        if (block.type === 'theorem') return Math.max(2, Math.ceil(String(block.content).length / 92)) + 1.2;
+        if (block.type === 'abstract') return Math.max(3, Math.ceil(String(block.content).length / 92)) + 2.4;
+        if (block.type === 'toc') return 2.4 + ctx.sections.length * 0.95;
+        if (block.type === 'title') return 6.5;
+        if (block.type === 'bibliography') return 3 + (String(block.content).match(/\\bibitem/g) || []).length * 1.7;
+        return 2;
+      }
+
+      function latexPaginate(blocks, ctx) {
+        const pages = [[]];
+        let pageLines = 0;
+        blocks.forEach((block) => {
+          if (block.type === 'pagebreak') {
+            if (pages[pages.length - 1].length) { pages.push([]); pageLines = 0; }
+            return;
+          }
+          const lines = latexEstimateLines(block, ctx);
+          if (pageLines + lines > LATEX_PAGE_LINES && pages[pages.length - 1].length) {
+            pages.push([]);
+            pageLines = 0;
+          }
+          pages[pages.length - 1].push(block);
+          pageLines += lines;
+        });
+        if (!pages[0].length && pages.length > 1) pages.shift();
+        return pages;
+      }
+
       async function renderLatex(text, file, seq) {
         releaseMarkdownImages();
         const source = String(text || '');
@@ -11512,47 +11558,7 @@
         let blocks = [];
         try { blocks = latexParseBlocks(body, ctx); } catch (err) { blocks = [{ type: 'verbatim', content: body }]; }
 
-        // Estimate how much of a page each block occupies so a long document
-        // becomes several paper sheets instead of one endless scroll.
-        const PAGE_LINES = 34;
-        function estimateLines(block) {
-          if (block.type === 'heading') return 2.4;
-          if (block.type === 'paragraph') return Math.max(1, Math.ceil(String(block.text).length / 92)) + 0.7;
-          if (block.type === 'math') return 3.2;
-          if (block.type === 'list') {
-            const items = (String(block.content).match(/\\item\b/g) || []).length || 1;
-            return items * 1.5 + 0.6;
-          }
-          if (block.type === 'table') {
-            const rows = (String(block.content).match(/\\\\/g) || []).length + 1;
-            return rows * 1.4 + 1.6;
-          }
-          if (block.type === 'figure') return 9;
-          if (block.type === 'verbatim') return String(block.content).split('\n').length + 1.2;
-          if (block.type === 'theorem') return Math.max(2, Math.ceil(String(block.content).length / 92)) + 1.2;
-          if (block.type === 'abstract') return Math.max(3, Math.ceil(String(block.content).length / 92)) + 2.4;
-          if (block.type === 'toc') return 2.4 + ctx.sections.length * 0.95;
-          if (block.type === 'title') return 6.5;
-          if (block.type === 'bibliography') return 3 + (String(block.content).match(/\\bibitem/g) || []).length * 1.7;
-          return 2;
-        }
-
-        const pages = [[]];
-        let pageLines = 0;
-        blocks.forEach((block) => {
-          if (block.type === 'pagebreak') {
-            if (pages[pages.length - 1].length) { pages.push([]); pageLines = 0; }
-            return;
-          }
-          const lines = estimateLines(block);
-          if (pageLines + lines > PAGE_LINES && pages[pages.length - 1].length) {
-            pages.push([]);
-            pageLines = 0;
-          }
-          pages[pages.length - 1].push(block);
-          pageLines += lines;
-        });
-        if (!pages[0].length && pages.length > 1) pages.shift();
+        const pages = latexPaginate(blocks, ctx);
 
         const pageHtmls = pages.map((pageBlocks, index) => {
           ctx.footnotes = [];
@@ -11935,13 +11941,14 @@
         { title: 'Data, config & docs', exts: ['jsonc', 'json5', 'yml', 'toml', 'ini', 'cfg', 'conf', 'properties', 'txt', 'log', 'diff', 'patch', 'graphql', 'gql', 'proto'] },
         { title: 'Build files', exts: ['makefile', 'dockerfile', 'cmake', 'mk'] }
       ];
-      const LANDING_FILE_NAMES = { makefile: 'Makefile', dockerfile: 'Dockerfile', cmake: 'CMakeLists.txt', mk: '.mk' };
+      // Extensionless build files are listed under their conventional names.
+      const SPECIAL_FILE_DISPLAY = { makefile: 'Makefile', dockerfile: 'Dockerfile', cmake: 'CMakeLists.txt' };
 
       function supportedGroupHtml() {
         return LANDING_GROUPS.map((group) => {
           const tags = group.exts.filter((ext) => EXT_META[ext]).map((ext) => {
             const meta = EXT_META[ext];
-            const name = LANDING_FILE_NAMES[ext] || ext;
+            const name = SPECIAL_FILE_DISPLAY[ext] || ext;
             return '<span class="file-tag" title="' + escAttr(meta.name) + '"><span class="ext-badge ' + escAttr(meta.badge) + '">' +
               esc(meta.label) + '</span>' + esc(name) + '</span>';
           }).join('');
