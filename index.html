@@ -10230,8 +10230,61 @@
         '.hljs-deletion{color:#ffdcd7;background:#67060c}'
       ].join('\n');
 
-      function buildSnapshotHtml() {
+      function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      // A snapshot must stand on its own: blob: URLs die with the tab, so every
+      // image is inlined as a data URL. Anything that cannot be read is turned
+      // into a labelled placeholder instead of a broken-image icon.
+      async function inlineSnapshotImages(root) {
+        const images = Array.prototype.slice.call(root.querySelectorAll('img'));
+        for (const img of images) {
+          const src = img.getAttribute('src') || '';
+          let blob = null;
+          if (!src.startsWith('data:')) {
+            try {
+              if (src.startsWith('blob:')) {
+                const response = await fetch(src);
+                if (response.ok) blob = await response.blob();
+              }
+              if (!blob && img.dataset.source) blob = await readMarkdownAsset(img.dataset.source);
+            } catch (err) { blob = null; }
+          }
+          if (src.startsWith('data:')) continue;
+          if (!blob) {
+            const note = document.createElement('span');
+            note.className = 'md-img-missing';
+            note.textContent = 'Image not included: ' + (img.dataset.source || img.getAttribute('alt') || 'image');
+            img.replaceWith(note);
+            continue;
+          }
+          try {
+            img.setAttribute('src', await blobToDataUrl(blob));
+            img.removeAttribute('data-source');
+            img.removeAttribute('srcset');
+          } catch (err) {
+            img.remove();
+          }
+        }
+        root.querySelectorAll('canvas').forEach((canvas) => {
+          try {
+            const image = document.createElement('img');
+            image.alt = 'Rendered canvas';
+            image.src = canvas.toDataURL('image/png');
+            canvas.replaceWith(image);
+          } catch (err) { /* leave the canvas */ }
+        });
+      }
+
+      async function buildSnapshotHtml() {
         const clone = els.content.cloneNode(true);
+        await inlineSnapshotImages(clone);
         // Snapshots are static: remove controls that only work inside the viewer.
         clone.querySelectorAll('[data-action], .graph-tools, .graph-hint').forEach((node) => node.remove());
         clone.querySelectorAll('.json-box.collapsed').forEach((box) => box.classList.remove('collapsed'));
@@ -10251,19 +10304,24 @@
         const appCss = document.getElementById('app-styles');
         const cssText = appCss ? appCss.textContent : '';
         const title = (state.active ? state.active.path : 'Preview') + ' — Folder Lens snapshot';
-        return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8" />\n' +
+        const light = document.documentElement.getAttribute('data-theme') === 'light';
+        const mermaidStyle = document.getElementById('mermaid-runtime-styles');
+        return '<!DOCTYPE html>\n<html lang="en"' + (light ? ' data-theme="light"' : '') + '>\n<head>\n<meta charset="UTF-8" />\n' +
           '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />\n' +
+          '<meta name="color-scheme" content="' + (light ? 'light' : 'dark') + '" />\n' +
           '<title>' + esc(title) + '</title>\n' +
-          '<style>\n' + cssText + '\n' + SNAPSHOT_CSS + '\n' + HLJS_THEME_CSS + '\n</style>\n' +
+          '<style>\n' + cssText + '\n' + SNAPSHOT_CSS + '\n' + HLJS_THEME_CSS + '\n' +
+          (mermaidStyle ? mermaidStyle.textContent + '\n' : '') +
+          '</style>\n' +
           '</head>\n<body>\n' + contentHtml + '\n</body>\n</html>';
       }
 
-      function exportSnapshot() {
+      async function exportSnapshot() {
         if (!state.active || !state.activeText) {
           toast('Open a file first to export a snapshot', true);
           return;
         }
-        const html = buildSnapshotHtml();
+        const html = await buildSnapshotHtml();
         const stem = baseName(state.active.path).replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-') || 'preview';
         const suffix = state.view === 'source' ? '-source' : '-preview';
         const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
