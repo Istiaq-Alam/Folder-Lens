@@ -10260,16 +10260,13 @@
           let blob = null;
           // Remote and inline images already survive in a standalone file.
           if (src.startsWith('data:') || /^https?:/i.test(src)) continue;
-          {
-            try {
-              if (src.startsWith('blob:')) {
-                const response = await fetch(src);
-                if (response.ok) blob = await response.blob();
-              }
-              if (!blob && img.dataset.source) blob = await readMarkdownAsset(img.dataset.source);
-            } catch (err) { blob = null; }
-          }
-          if (src.startsWith('data:')) continue;
+          try {
+            if (src.startsWith('blob:')) {
+              const response = await fetch(src);
+              if (response.ok) blob = await response.blob();
+            }
+            if (!blob && img.dataset.source) blob = await readMarkdownAsset(img.dataset.source);
+          } catch (err) { blob = null; }
           if (!blob) {
             const note = document.createElement('span');
             note.className = 'md-img-missing';
