@@ -10258,7 +10258,9 @@
         for (const img of images) {
           const src = img.getAttribute('src') || '';
           let blob = null;
-          if (!src.startsWith('data:')) {
+          // Remote and inline images already survive in a standalone file.
+          if (src.startsWith('data:') || /^https?:/i.test(src)) continue;
+          {
             try {
               if (src.startsWith('blob:')) {
                 const response = await fetch(src);
