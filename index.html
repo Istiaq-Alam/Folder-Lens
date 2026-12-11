@@ -8253,9 +8253,6 @@
             if (target.callers.indexOf(fn.display) === -1) target.callers.push(fn.display);
           });
         });
-        functions.forEach((fn) => {
-          if (fn.calls.indexOf(fn.display) === -1 && fn.callers.indexOf(fn.display) === -1) return;
-        });
         functions.forEach((fn) => { fn.code = fn.body; });
         return new Map(functions.map((fn) => [fn.display, fn]));
       }
@@ -8270,15 +8267,21 @@
       }
 
       function codeGraphMermaid(functions) {
+        const indexByKey = new Map();
+        functions.forEach((fn, index) => {
+          [fn.display, fn.name].forEach((key) => {
+            if (key && !indexByKey.has(key)) indexByKey.set(key, index);
+          });
+        });
+        const labelFor = (value) => String(value).replace(/"/g, '#quot;');
         let code = 'graph TD\n';
         functions.forEach((fn, index) => {
-          const label = String(fn.display).replace(/"/g, '#quot;') + '<br/>L' + fn.start;
-          code += '  cg' + index + '["' + label + '"]\n';
+          code += '  cg' + index + '["' + labelFor(fn.display) + '<br/>L' + fn.start + '"]\n';
         });
         functions.forEach((fn, index) => {
           fn.calls.forEach((call) => {
-            const target = functions.findIndex((item) => item.name === call);
-            if (target !== -1) code += '  cg' + index + ' --> cg' + target + '\n';
+            const target = indexByKey.has(call) ? indexByKey.get(call) : -1;
+            if (target !== -1 && target !== index) code += '  cg' + index + ' --> cg' + target + '\n';
           });
         });
         const mainIndexes = functions.map((fn, index) => (fn.name === 'main' ? index : -1)).filter((index) => index !== -1);
@@ -8383,7 +8386,8 @@
         }
         const allFunctions = parsed.functions;
         const functions = allFunctions.slice(0, MAX_GRAPH_FUNCTIONS);
-        const edges = functions.reduce((sum, fn) => sum + fn.calls.filter((name) => functions.some((item) => item.name === name)).length, 0);
+        const edges = functions.reduce((sum, fn) => sum +
+          fn.calls.filter((call) => functions.some((item) => item.display === call || item.name === call)).length, 0);
         const head = '<div class="page-head">' +
           '<div><h2><span class="ext-badge ' + meta.badge + '">' + esc(meta.label) + '</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
           '<div class="head-chips">' +
