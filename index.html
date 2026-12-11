@@ -6123,6 +6123,7 @@
         state.editing = false;
         state.saving = false;
         state.pdfDoc = null;
+        releaseMarkdownImages();
         state.pdfZoom = 1;
         state.view = 'visual';
         state.search = '';
@@ -6152,6 +6153,7 @@
         state.pdfDoc = null;
         state.pdfZoom = 1;
         state.pdfSeq += 1;
+        releaseMarkdownImages();
         renderTree();
         updateTopbar();
         scheduleUiSave();
@@ -9360,7 +9362,86 @@
       /* =========================================================
          Markdown visualizer
          ========================================================= */
+
+      // Resolve a relative Markdown image path against the Markdown file's own
+      // folder. Leading "/" is treated as the folder root. Query strings and
+      // fragments are dropped, and percent-encoding is decoded for lookups.
+      function resolveMarkdownAssetPath(mdPath, src) {
+        let clean = String(src || '').trim().split('#')[0].split('?')[0];
+        if (!clean) return '';
+        try { clean = decodeURIComponent(clean); } catch (err) { /* keep raw */ }
+        const fromRoot = clean.charAt(0) === '/';
+        const segments = (fromRoot ? [] : String(mdPath || '').split('/').slice(0, -1)).concat(clean.split('/'));
+        const out = [];
+        segments.forEach((segment) => {
+          if (!segment || segment === '.') return;
+          if (segment === '..') { if (out.length) out.pop(); return; }
+          out.push(segment);
+        });
+        return out.join('/');
+      }
+
+      // Read a sibling asset that is not in the file tree: from the open folder
+      // handle, the live demo repository, or a file-list session's asset map.
+      async function readMarkdownAsset(path) {
+        if (!path) return null;
+        const parts = path.split('/');
+        if (state.dirHandle) {
+          try {
+            let dir = state.dirHandle;
+            for (let i = 0; i < parts.length - 1; i += 1) dir = await dir.getDirectoryHandle(parts[i]);
+            const fileHandle = await dir.getFileHandle(parts[parts.length - 1]);
+            return await fileHandle.getFile();
+          } catch (err) { /* fall through to the other sources */ }
+        }
+        if (state.isDemo) {
+          try {
+            const url = 'https://raw.githubusercontent.com/' + DEMO_REPO + '/' + DEMO_REPO_REF + '/' +
+              [DEMO_FOLDER].concat(parts).map(encodeURIComponent).join('/');
+            const response = await fetch(url, { cache: 'force-cache' });
+            if (response.ok) return await response.blob();
+          } catch (err) { /* missing in the remote repo */ }
+        }
+        if (state.assetFiles) {
+          const asset = state.assetFiles.get(path);
+          if (asset) return asset;
+        }
+        return null;
+      }
+
+      function releaseMarkdownImages() {
+        state.mdImageUrls.forEach((url) => { try { URL.revokeObjectURL(url); } catch (err) { /* ignore */ } });
+        state.mdImageUrls = [];
+      }
+
+      async function hydrateMarkdownImages(article, file, seq) {
+        const images = Array.prototype.slice.call(article.querySelectorAll('img[src]'));
+        for (const img of images) {
+          const raw = img.getAttribute('src') || '';
+          // Remote, inline and already-resolved sources are left untouched.
+          if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) continue;
+          const path = resolveMarkdownAssetPath(file.path, raw);
+          const asset = await readMarkdownAsset(path);
+          if (seq !== state.loadSeq) return;
+          if (!asset) {
+            const note = document.createElement('span');
+            note.className = 'md-img-missing';
+            note.textContent = 'Image not found: ' + (path || raw);
+            if (img.getAttribute('alt')) note.title = img.getAttribute('alt');
+            if (img.parentNode) img.parentNode.replaceChild(note, img);
+            continue;
+          }
+          const url = URL.createObjectURL(asset);
+          state.mdImageUrls.push(url);
+          img.src = url;
+          img.removeAttribute('srcset');
+          img.classList.add('md-local-image');
+          img.setAttribute('data-source', path);
+        }
+      }
+
       async function renderMarkdown(text, file, seq) {
+        releaseMarkdownImages();
         const head = '<div class="page-head">' +
           '<div><h2><span class="ext-badge md">MD</span> ' + esc(file.name) + '</h2><p class="sub">' + esc(file.path) + '</p></div>' +
           '<div class="head-chips"><span class="chip">' + fmtNumber(text.split('\n').length) + ' lines</span><span class="chip">' + fmtBytes(text.length) + '</span></div>' +
@@ -9405,6 +9486,10 @@
         article.querySelectorAll('input[type="checkbox"]').forEach((box) => {
           box.disabled = true;
         });
+
+        // Local images are resolved next to the Markdown file instead of the
+        // page URL, which is what made `![alt](images/x.png)` show a broken icon.
+        hydrateMarkdownImages(article, file, seq).catch(() => { /* keep the rest readable */ });
 
         // Highlighting is optional, so never keep the preview spinner waiting on it.
         ensureHljs().then((hljs) => {
