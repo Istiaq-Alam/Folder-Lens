@@ -1,0 +1,271 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------
+% Folder Lens LaTeX demo document.
+% It exercises the previewer: packages, sectioning, math, theorems,
+% tables, lists, code blocks, footnotes and a bibliography.
+% ---------------------------------------------------------------
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage[table]{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=cyan}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\title{Stochastic Gradient Methods for\\ Large-Scale Optimization}
+\author{Research Group \\ Department of Applied Mathematics}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+These notes survey stochastic gradient methods for large-scale optimization.
+We introduce the problem setting, prove a basic convergence rate under
+standard assumptions, and compare practical step-size schedules. The
+document also demonstrates the LaTeX previewer: mathematics, theorem
+environments, tables, lists, footnotes\footnote{This footnote is collected
+at the bottom of the page.} and a bibliography.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introduction}
+\label{sec:intro}
+
+Let $f \colon \R^d \to \R$ be a differentiable objective. We are interested in
+the unconstrained problem
+\begin{equation}
+  \label{eq:problem}
+  x^\star \in \argmin_{x \in \R^d} f(x),
+\end{equation}
+where $d$ is large enough that evaluating the full gradient
+$\nabla f(x) = \frac{1}{n}\sum_{i=1}^{n} \nabla f_i(x)$ is expensive.
+Stochastic gradient descent (SGD) instead uses a single sample gradient
+\begin{equation}
+  \label{eq:sgd}
+  x_{k+1} = x_k - \eta_k \nabla f_{i_k}(x_k),
+\end{equation}
+with step sizes $\eta_k > 0$ and indices $i_k$ drawn uniformly at random.
+
+Stochastic methods are the workhorse of modern machine learning
+\cite{robbins1951, bottou2018}. Their appeal is simple: each iteration costs
+$O(d)$ rather than $O(nd)$, so progress is made long before a single full
+gradient would finish.
+
+\subsection{Contributions}
+
+\begin{itemize}
+  \item A compact statement of the smooth, strongly convex setting.
+  \item A convergence proof for diminishing step sizes.
+  \item An empirical comparison of step-size schedules.
+  \item A discussion of variance reduction through batching.
+\end{itemize}
+
+\subsection{Notation}
+
+\begin{description}
+  \item[$\norm{\cdot}$] the Euclidean norm on $\R^d$.
+  \item[$\E[\cdot]$] expectation over the random index $i_k$.
+  \item[$L$] the Lipschitz constant of $\nabla f$.
+  \item[$\mu$] the strong convexity modulus of $f$.
+\end{description}
+
+\section{Assumptions and Definitions}
+
+\begin{definition}[Smoothness]
+\label{def:smooth}
+A function $f$ is \emph{$L$-smooth} if for all $x, y \in \R^d$,
+\begin{equation}
+  f(y) \le f(x) + \langle \nabla f(x), y - x \rangle + \frac{L}{2}\norm{y - x}^2 .
+\end{equation}
+\end{definition}
+
+\begin{definition}[Strong convexity]
+\label{def:strong}
+A function $f$ is \emph{$\mu$-strongly convex} if for all $x, y \in \R^d$,
+\begin{equation}
+  f(y) \ge f(x) + \langle \nabla f(x), y - x \rangle + \frac{\mu}{2}\norm{y - x}^2 .
+\end{equation}
+\end{definition}
+
+\begin{assumption}
+\label{ass:bounded}
+The stochastic gradients are unbiased and bounded:
+\begin{align}
+  \E\left[ \nabla f_{i_k}(x_k) \mid x_k \right] &= \nabla f(x_k), \\
+  \E\left[ \norm{\nabla f_{i_k}(x_k) - \nabla f(x_k)}^2 \mid x_k \right] &\le \sigma^2 .
+\end{align}
+\end{assumption}
+
+\section{Convergence Analysis}
+
+\begin{lemma}[Descent lemma]
+\label{lem:descent}
+Under Assumption~\ref{ass:bounded} and Definition~\ref{def:smooth},
+one SGD step with step size $\eta$ satisfies
+\begin{equation}
+  \E\left[ f(x_{k+1}) \mid x_k \right]
+  \le f(x_k) - \eta \norm{\nabla f(x_k)}^2 + \frac{L\eta^2}{2}\left( \norm{\nabla f(x_k)}^2 + \sigma^2 \right).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Apply $L$-smoothness with $y = x_{k+1} = x_k - \eta g_k$, where $g_k$ is the
+stochastic gradient, then take expectations and use $\E[g_k \mid x_k] =
+\nabla f(x_k)$ together with the bounded-variance assumption.
+\end{proof}
+
+\begin{theorem}[Diminishing step sizes]
+\label{thm:convergence}
+Let $f$ be $L$-smooth and $\mu$-strongly convex. If the step sizes satisfy
+\begin{equation}
+  \sum_{k=0}^{\infty} \eta_k = \infty,
+  \qquad
+  \sum_{k=0}^{\infty} \eta_k^2 < \infty,
+\end{equation}
+then the iterates of \eqref{eq:sgd} converge almost surely to $x^\star$, and
+\begin{equation}
+  \E\left[ \norm{x_K - x^\star}^2 \right]
+  \le \left( 1 - 2\mu \eta \right)^K \norm{x_0 - x^\star}^2
+  + \frac{L \sigma^2}{2\mu} \sum_{k=0}^{K-1} \eta_k^2 .
+\end{equation}
+\end{theorem}
+
+\begin{corollary}
+With the schedule $\eta_k = \eta_0 / (1 + k)$, the right-hand side decreases
+as $O(1/K)$ up to logarithmic factors.
+\end{corollary}
+
+\subsection{Conditional expectation}
+
+For any integrable random variable $X$ and $\sigma$-algebra $\mathcal{F}$,
+\begin{equation}
+  \E\big[ \E[X \mid \mathcal{F}] \big] = \E[X].
+\end{equation}
+A useful consequence is the variance decomposition
+\begin{equation}
+  \operatorname{Var}(X) = \E\big[ \operatorname{Var}(X \mid \mathcal{F}) \big]
+  + \operatorname{Var}\big( \E[X \mid \mathcal{F}] \big).
+\end{equation}
+
+\subsection{A piecewise definition}
+
+For the shrinkage operator we use
+\begin{equation}
+  \operatorname{soft}(z, \lambda) =
+  \begin{cases}
+    z - \lambda, & z > \lambda, \\
+    0, & |z| \le \lambda, \\
+    z + \lambda, & z < -\lambda.
+  \end{cases}
+\end{equation}
+
+\section{Experiments}
+
+We compare three step-size schedules on a logistic regression problem with
+$n = 10^5$ samples and $d = 500$ features. The schedules are:
+
+\begin{enumerate}
+  \item constant: $\eta_k = 0.1$;
+  \item inverse: $\eta_k = 0.1 / (1 + k)$;
+  \item cosine: $\eta_k = 0.05 \left(1 + \cos(\pi k / K)\right)$.
+\end{enumerate}
+
+\begin{table}[h]
+  \centering
+  \caption{Final objective value after $K = 1000$ iterations.}
+  \label{tab:results}
+  \begin{tabular}{lrrr}
+    \toprule
+    Schedule & Objective & Gradient norm & Time (s) \\
+    \midrule
+    Constant & 0.2184 & $2.1 \times 10^{-3}$ & 1.42 \\
+    Inverse  & 0.2017 & $4.7 \times 10^{-4}$ & 1.44 \\
+    Cosine   & 0.1995 & $3.9 \times 10^{-4}$ & 1.51 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+As Table~\ref{tab:results} shows, decaying schedules reach a lower objective
+within the same iteration budget, at nearly identical cost.
+
+\subsection{Batching}
+
+A mini-batch of size $b$ replaces the single-sample gradient with
+\begin{equation}
+  \hat{g}_k = \frac{1}{b} \sum_{j=1}^{b} \nabla f_{i_{k,j}}(x_k),
+\end{equation}
+which reduces the variance from $\sigma^2$ to $\sigma^2 / b$. The trade-off is
+a factor $b$ more work per iteration; in practice moderate batches often win
+on modern hardware because they use vector units efficiently.
+
+\section{Implementation Notes}
+
+\begin{verbatim}
+for (let epoch = 0; epoch < epochs; epoch += 1) {
+  shuffle(indices);
+  for (const index of indices) {
+    const gradient = sampleGradient(params, index);
+    params = params.map((value, j) => value - stepSize * gradient[j]);
+  }
+}
+\end{verbatim}
+
+The loop above is intentionally plain: it shows the structure without hiding
+the cost of allocating a new parameter vector per step.
+
+\section{Discussion and Conclusion}
+
+Stochastic gradient methods trade per-iteration accuracy for iteration count.
+Under smoothness and strong convexity, diminishing step sizes give almost-sure
+convergence and an $O(1/K)$ rate in expectation. Variance reduction and
+batching improve the constants, and adaptive methods change the geometry of
+the problem at the price of extra state.
+
+\medskip
+
+Open questions include tight lower bounds for non-convex objectives, the
+interaction between batch size and learning rate at scale, and the behaviour
+of asynchronous updates in distributed settings.
+
+\appendix
+\section{Auxiliary identities}
+
+The following identities are used in Section~\ref{sec:intro}:
+\begin{align}
+  (a + b)^2 &= a^2 + 2ab + b^2, \\
+  \sum_{i=1}^{n} i &= \frac{n(n+1)}{2}, \\
+  \int_{0}^{1} x^{p}\,dx &= \frac{1}{p+1}, \qquad p > -1.
+\end{align}
+
+\begin{thebibliography}{9}
+\bibitem{robbins1951} H. Robbins and S. Monro.
+  A stochastic approximation method.
+  \emph{Annals of Mathematical Statistics}, 22(3):400--407, 1951.
+\bibitem{bottou2018} L. Bottou, F. E. Curtis, and J. Nocedal.
+  Optimization methods for large-scale machine learning.
+  \emph{SIAM Review}, 60(2):223--311, 2018.
+\bibitem{kingma2015} D. P. Kingma and J. Ba.
+  Adam: A method for stochastic optimization.
+  \emph{ICLR}, 2015.
+\end{thebibliography}
+
+\end{document}
