@@ -11390,9 +11390,11 @@
         const title = (state.active ? state.active.path : 'Preview') + ' — Folder Lens snapshot';
         const light = document.documentElement.getAttribute('data-theme') === 'light';
         const mermaidStyle = document.getElementById('mermaid-runtime-styles');
+        const needsKatex = contentHtml.indexOf('katex') !== -1;
         return '<!DOCTYPE html>\n<html lang="en"' + (light ? ' data-theme="light"' : '') + '>\n<head>\n<meta charset="UTF-8" />\n' +
           '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />\n' +
           '<meta name="color-scheme" content="' + (light ? 'light' : 'dark') + '" />\n' +
+          (needsKatex ? '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />\n' : '') +
           '<title>' + esc(title) + '</title>\n' +
           '<style>\n' + cssText + '\n' + SNAPSHOT_CSS + '\n' + HLJS_THEME_CSS + '\n' +
           (mermaidStyle ? mermaidStyle.textContent + '\n' : '') +
