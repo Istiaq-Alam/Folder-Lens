@@ -1646,10 +1646,18 @@
 
     @media (max-width:1180px) {
       .landing {
-        grid-template-columns: minmax(0, 1fr)
+        display: flex;
+        flex-direction: column;
+        gap: 22px
       }
 
+      .landing-main {
+        order: 1
+      }
+
+      /* On phones and tablets the supported-format panel follows the demo GIF. */
       .landing-side {
+        order: 2;
         position: static
       }
     }
@@ -3860,7 +3868,7 @@
       letter-spacing: .3px
     }
 
-    @media (max-width:1000px) {
+    @media (max-width:1100px) {
       .latex-layout {
         grid-template-columns: minmax(0, 1fr)
       }
@@ -5557,22 +5565,6 @@
     }
 
     /* ---------- Responsive refinements ---------- */
-    @media (max-width:1000px) {
-      .latex-layout {
-        grid-template-columns: minmax(0, 1fr)
-      }
-
-      .latex-side {
-        position: static;
-        flex-direction: row;
-        flex-wrap: wrap
-      }
-
-      .latex-side>* {
-        flex: 1 1 240px
-      }
-    }
-
     @media (max-width:1024px) {
       .topbar {
         height: auto;
@@ -5630,6 +5622,16 @@
       .latex-page-body {
         min-height: 320px
       }
+
+      /* The file-tree drawer styles target every <aside>; keep the LaTeX
+         package panel in the page flow on small screens. */
+      aside.latex-side {
+        position: static !important;
+        transform: none !important;
+        width: auto !important;
+        box-shadow: none !important;
+        background: transparent
+      }
     }
 
     @media (max-width:600px) {
@@ -5643,7 +5645,7 @@
 
       .repo-load {
         order: 1;
-        flex: 1 1 100%
+        flex: 1 1 240px
       }
 
       .repo-load input {
@@ -5705,11 +5707,13 @@
       }
 
       .latex-side {
-        flex-direction: column
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px
       }
 
       .latex-side>* {
-        flex: 1 1 auto
+        min-width: 0
       }
 
       .md-card {
@@ -5741,7 +5745,12 @@
 
     @media (max-width:560px) {
       .top-actions {
-        flex: 1 1 auto
+        flex: 1 1 0;
+        min-width: 0
+      }
+
+      .latex-side {
+        grid-template-columns: 1fr
       }
     }
 
