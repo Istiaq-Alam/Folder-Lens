@@ -4,10 +4,10 @@
 !.env.example
 !.env.*.example
 .freebuff/
-content/
+.content/
 demo-cont/
-test/
-
+.test/
+*.jpeg
 # Dependencies
 node_modules/
 vendor/
