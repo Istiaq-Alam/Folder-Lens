@@ -1,0 +1,270 @@
+    /* ---------- PHP visualizer (scoped: .php-viz / .php-blk / .php-uml / .php-flow) ---------- */
+    .ext-badge.php { background: #6366f133; color: #c7d2fe; border: 1px solid #818cf850 }
+
+    .php-viz {
+      --php-blue: #3b82f6; --php-purple: #a855f7; --php-amber: #f59e0b; --php-green: #22c55e;
+      --php-cyan: #06b6d4; --php-teal: #14b8a6; --php-red: #ef4444; --php-violet: #8b5cf6;
+      --php-slate: #64748b; --php-pink: #ec4899; --php-canvas: #080c12;
+      display: flex; flex-direction: column; gap: 14px; min-width: 0
+    }
+    .php-viz *, .php-viz *::before, .php-viz *::after { box-sizing: border-box }
+    .php-viz-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+    .php-viz-tabs, .php-viz-ctrls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+    .php-viz-tab {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+      font-size: 11.5px; font-weight: 700; letter-spacing: .2px;
+      transition: background .15s, color .15s, border-color .15s, box-shadow .15s
+    }
+    .php-viz-tab:hover { color: var(--text); border-color: #465364 }
+    .php-viz-tab.is-active { background: #3b82f6; border-color: #60a5fa; color: #fff; box-shadow: 0 0 0 3px #3b82f629, 0 8px 22px #1d4ed855 }
+    .php-viz-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px;
+      padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel);
+      color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+      transition: color .15s, border-color .15s, background .15s
+    }
+    .php-viz-btn:hover { color: var(--text); border-color: #465364; background: var(--panel-3) }
+    .php-viz-btn.is-active { color: #bfdbfe; border-color: #3b82f680; background: #1d4ed833 }
+    .php-viz-zoom { min-width: 46px; cursor: default }
+    .php-viz-canvas {
+      position: relative; background-color: var(--php-canvas, #080c12);
+      background-image: linear-gradient(to right, #22d3ee0d 1px, transparent 1px), linear-gradient(to bottom, #22d3ee0d 1px, transparent 1px);
+      background-size: 24px 24px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+      min-width: 0; box-shadow: inset 0 0 90px #00000066, 0 16px 40px #00000033
+    }
+    .php-viz-empty { padding: 30px; text-align: center; color: var(--dim); font-size: 12px }
+
+    /* Block View */
+    .php-blk { padding: 22px 20px 26px }
+    .php-blk-stack { display: flex; flex-direction: column; max-width: 1080px; margin: 0 auto; position: relative }
+    .php-blk-node {
+      position: relative; border-radius: 12px; border: 1px solid #64748b55; background: #0e141dcc;
+      margin: 0 0 22px; box-shadow: 0 10px 26px #00000038
+    }
+    .php-blk-node::after {
+      content: ""; position: absolute; left: 50%; bottom: -22px; width: 2px; height: 22px;
+      background: linear-gradient(#64748b88, #64748b22); transform: translateX(-50%); pointer-events: none
+    }
+    .php-blk-node:last-child::after { display: none }
+    .php-blk-node[data-tone="blue"] { border-color: #3b82f688; background: linear-gradient(135deg, #172554aa, #0b1220e6); box-shadow: 0 0 22px #3b82f626, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="purple"] { border-color: #a855f788; background: linear-gradient(135deg, #3b0764aa, #120a20e6); box-shadow: 0 0 24px #a855f726, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="violet"] { border-color: #8b5cf688; background: linear-gradient(135deg, #2e1065aa, #100b20e6); box-shadow: 0 0 22px #8b5cf626, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="amber"] { border-color: #f59e0b88; background: linear-gradient(135deg, #451a03aa, #1a1207e6); box-shadow: 0 0 22px #f59e0b26, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="green"] { border-color: #22c55e88; background: linear-gradient(135deg, #052e16aa, #07160de6); box-shadow: 0 0 22px #22c55e26, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="cyan"] { border-color: #06b6d488; background: linear-gradient(135deg, #083344aa, #06131ae6); box-shadow: 0 0 22px #06b6d426, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="teal"] { border-color: #14b8a688; background: linear-gradient(135deg, #042f2eaa, #061514e6); box-shadow: 0 0 22px #14b8a626, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="red"] { border-color: #ef444488; background: linear-gradient(135deg, #450a0aaa, #190808e6); box-shadow: 0 0 22px #ef444426, 0 10px 26px #00000038 }
+    .php-blk-node[data-tone="slate"] { border-color: #64748b77; background: linear-gradient(135deg, #1e293b99, #0c1219e6) }
+    .php-blk-node[data-tone="html"] { border: 1px dashed #52525b; background: #18181b66; box-shadow: none }
+    .php-blk-head {
+      display: flex; align-items: center; gap: 8px; padding: 9px 11px; cursor: pointer;
+      user-select: none; min-width: 0; flex-wrap: wrap; border-radius: 12px
+    }
+    .php-blk-head:hover { background: #ffffff08 }
+    .php-blk-caret { width: 14px; flex: 0 0 14px; color: var(--dim); font-size: 10px; transition: transform .15s }
+    .php-blk-node.is-collapsed > .php-blk-head .php-blk-caret { transform: rotate(-90deg) }
+    .php-blk-node.is-collapsed > .php-blk-body, .php-blk-node.is-collapsed > .php-blk-raw { display: none }
+    .php-blk-kind {
+      flex: 0 0 auto; padding: 2px 6px; border-radius: 5px; font-family: var(--mono);
+      font-size: 9px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
+      background: #ffffff14; color: #e2e8f0
+    }
+    .php-blk-sig { font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+    .php-blk-sig b { color: #f8fafc; font-weight: 700 }
+    .php-blk-sig .php-k { color: #93c5fd }
+    .php-blk-pill {
+      flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; border: 1px solid #ffffff1f;
+      background: #0f172a99; font-family: var(--mono); font-size: 9.5px; color: #cbd5e1; white-space: nowrap
+    }
+    .php-blk-pill.tone-blue { color: #93c5fd; border-color: #3b82f680 }
+    .php-blk-pill.tone-amber { color: #fcd34d; border-color: #f59e0b80 }
+    .php-blk-pill.tone-green { color: #86efac; border-color: #22c55e80 }
+    .php-blk-pill.tone-cyan { color: #67e8f9; border-color: #06b6d480 }
+    .php-blk-pill.tone-teal { color: #5eead4; border-color: #14b8a680 }
+    .php-blk-pill.tone-purple { color: #d8b4fe; border-color: #a855f780 }
+    .php-blk-pill.tone-red { color: #fca5a5; border-color: #ef444480 }
+    .php-blk-line {
+      flex: 0 0 auto; padding: 2px 7px; border-radius: 5px; border: 1px solid #38bdf84d;
+      background: #0c4a6e55; color: #7dd3fc; font-family: var(--mono); font-size: 9.5px; cursor: pointer
+    }
+    .php-blk-line:hover { background: #075985; color: #e0f2fe }
+    .php-blk-body { padding: 2px 12px 12px 30px; display: flex; flex-direction: column; position: relative }
+    .php-blk-body > .php-blk-node { margin-bottom: 20px }
+    .php-blk-body > .php-blk-node::before {
+      content: ""; position: absolute; left: -17px; top: 16px; width: 16px; height: 2px; background: #64748b66; pointer-events: none
+    }
+    .php-blk-body > .php-blk-node::after {
+      left: -17px; top: 16px; bottom: auto; width: 2px; height: calc(100% + 20px); transform: none;
+      background: linear-gradient(#64748b88, #64748b22)
+    }
+    .php-blk-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 12px 10px 30px }
+    .php-blk-mini {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid #ffffff1f; background: #0f172a99; font-family: var(--mono); font-size: 9.5px; color: #cbd5e1
+    }
+    .php-blk-mini b { color: #f1f5f9; font-weight: 600 }
+    .php-blk-list { display: flex; flex-direction: column; gap: 5px; padding: 0 12px 12px 42px; font-family: var(--mono); font-size: 10.5px; color: #cbd5e1; line-height: 1.5 }
+    .php-blk-list code { color: #7dd3fc; font-size: 10px }
+    .php-blk-branch { border-left: 2px solid #f59e0b66; margin: 0 0 14px 6px; padding: 0 0 0 14px; position: relative }
+    .php-blk-branch > .php-blk-branch-head {
+      font-family: var(--mono); font-size: 10.5px; color: #fcd34d; margin: 0 0 8px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%
+    }
+    .php-blk-branch[data-tone="cyan"] { border-left-color: #06b6d488 }
+    .php-blk-branch[data-tone="cyan"] > .php-blk-branch-head { color: #67e8f9 }
+    .php-blk-branch[data-tone="red"] { border-left-color: #ef444488 }
+    .php-blk-branch[data-tone="red"] > .php-blk-branch-head { color: #fca5a5 }
+    .php-blk-leaf {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 9px; margin: 0 0 8px;
+      border-radius: 8px; border: 1px solid #ffffff14; background: #0b111bcc;
+      font-family: var(--mono); font-size: 10.5px; color: #cbd5e1
+    }
+    .php-blk-leaf[data-tone="teal"] { border-color: #14b8a666; background: #042f2e66 }
+    .php-blk-leaf[data-tone="red"] { border-color: #ef444466; background: #450a0a66 }
+    .php-blk-leaf[data-tone="html"] { border-style: dashed; color: #a1a1aa }
+    .php-blk-leaf code { color: #e2e8f0; white-space: pre-wrap; word-break: break-word }
+    .php-blk-raw { margin: 0 12px 12px 30px; border-radius: 8px; border: 1px solid #33415588; background: #05080dcc; overflow: auto; max-height: 280px }
+    .php-blk-raw pre { margin: 0; padding: 10px 12px; font-size: 10.5px; line-height: 1.55; color: #cbd5e1; white-space: pre }
+    .php-blk-raw-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-top: 1px solid #1e293b; color: var(--dim); font-size: 10px; font-family: var(--mono) }
+
+    /* Class Map */
+    .php-uml { position: relative; height: clamp(460px, 68vh, 780px); overflow: hidden }
+    .php-uml-viewport, .php-flow-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none }
+    .php-uml-viewport.is-panning, .php-flow-viewport.is-panning { cursor: grabbing }
+    .php-uml-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform }
+    .php-uml-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible }
+    .php-uml-edge { fill: none; stroke-width: 1.6; opacity: .92; transition: opacity .15s }
+    .php-uml-edge.php-uml-e-extends { stroke: #cbd5e1 }
+    .php-uml-edge.php-uml-e-implements { stroke: #22d3ee; stroke-dasharray: 7 4 }
+    .php-uml-edge.php-uml-e-trait { stroke: #a78bfa; stroke-dasharray: 2 4; stroke-linecap: round; stroke-width: 2 }
+    .php-uml-edge.php-uml-e-validates { stroke: #f59e0b }
+    .php-uml-edge.php-uml-e-injects { stroke: #22c55e }
+    .php-uml-edge.php-uml-e-uses { stroke: #38bdf8; stroke-dasharray: 5 4 }
+    .php-uml-edge.php-uml-e-calls { stroke: #94a3b8 }
+    .php-uml-edge.php-uml-e-queries { stroke: #14b8a6 }
+    .php-uml-edge-label rect { fill: #0b111b; stroke: #1e293b; rx: 3 }
+    .php-uml-edge-label text { fill: #b6c2d2; font-family: var(--mono); font-size: 9px }
+    .php-uml-node {
+      position: absolute; width: 244px; border-radius: 12px; border: 1px solid #64748b88;
+      background: linear-gradient(160deg, #131c29f2, #0b111bf2); box-shadow: 0 12px 26px #00000055;
+      cursor: pointer; transition: opacity .15s, box-shadow .15s, border-color .15s, transform .15s; overflow: hidden
+    }
+    .php-uml-node:hover { transform: translateY(-1px); border-color: #93c5fdcc; box-shadow: 0 0 0 2px #38bdf833, 0 16px 32px #00000066 }
+    .php-uml-node[data-col="amber"] { border-color: #f59e0b99; box-shadow: 0 0 20px #f59e0b1f, 0 12px 26px #00000055 }
+    .php-uml-node[data-col="purple"] { border-color: #a855f799; box-shadow: 0 0 20px #a855f71f, 0 12px 26px #00000055 }
+    .php-uml-node[data-col="green"] { border-color: #22c55e99; box-shadow: 0 0 20px #22c55e1f, 0 12px 26px #00000055 }
+    .php-uml-node[data-col="cyan"] { border-color: #06b6d499; box-shadow: 0 0 20px #06b6d41f, 0 12px 26px #00000055 }
+    .php-uml-node[data-col="teal"] { border-color: #14b8a699; box-shadow: 0 0 20px #14b8a61f, 0 12px 26px #00000055 }
+    .php-uml-node[data-col="violet"] { border-color: #8b5cf699; box-shadow: 0 0 20px #8b5cf61f, 0 12px 26px #00000055 }
+    .php-uml-node[data-col="slate"] { border-color: #64748b99 }
+    .php-uml-node[data-col="pink"] { border-color: #ec489999; box-shadow: 0 0 20px #ec48991f, 0 12px 26px #00000055 }
+    .php-uml-node.php-uml-stub { border-style: dashed; border-color: #64748b99; background: #0d141ecc; box-shadow: none; opacity: .92 }
+    .php-uml-node-head { padding: 8px 10px 7px; border-bottom: 1px solid #ffffff12 }
+    .php-uml-stereo { font-family: var(--mono); font-size: 8.5px; letter-spacing: .4px; color: #94a3b8; margin-bottom: 2px }
+    .php-uml-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; font-weight: 800; color: #f8fafc; letter-spacing: -.1px }
+    .php-uml-role { padding: 1px 5px; border-radius: 4px; background: #ffffff14; color: #cbd5e1; font-family: var(--mono); font-size: 8px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase }
+    .php-uml-node[data-col="amber"] .php-uml-role { background: #f59e0b26; color: #fcd34d }
+    .php-uml-node[data-col="purple"] .php-uml-role { background: #a855f726; color: #d8b4fe }
+    .php-uml-node[data-col="green"] .php-uml-role { background: #22c55e26; color: #86efac }
+    .php-uml-node[data-col="cyan"] .php-uml-role { background: #06b6d426; color: #67e8f9 }
+    .php-uml-node[data-col="teal"] .php-uml-role { background: #14b8a626; color: #5eead4 }
+    .php-uml-node[data-col="violet"] .php-uml-role { background: #8b5cf626; color: #c4b5fd }
+    .php-uml-node[data-col="pink"] .php-uml-role { background: #ec489926; color: #f9a8d4 }
+    .php-uml-node-path { margin-top: 3px; font-family: var(--mono); font-size: 8.5px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .php-uml-comp { padding: 6px 10px; border-bottom: 1px solid #ffffff0f; font-family: var(--mono); font-size: 9.5px; line-height: 1.6; color: #cbd5e1 }
+    .php-uml-comp:last-child { border-bottom: none }
+    .php-uml-comp-title { color: #64748b; font-size: 8px; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 2px }
+    .php-uml-comp div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .php-uml-comp .php-uml-vis { color: #64748b }
+    .php-uml-comp .php-uml-type { color: #93c5fd }
+    .php-uml-comp .php-uml-mname { color: #e2e8f0; font-weight: 600 }
+    .php-uml-legend {
+      position: absolute; left: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; gap: 5px;
+      padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: #0b111be6;
+      font-size: 9.5px; color: #cbd5e1; max-width: 230px
+    }
+    .php-uml-legend-row { display: flex; align-items: center; gap: 7px; white-space: nowrap }
+    .php-uml-legend-swatch { width: 30px; height: 0; border-top: 2px solid #94a3b8; position: relative; flex: 0 0 30px }
+    .php-uml-legend-swatch.ext { border-top-color: #cbd5e1 }
+    .php-uml-legend-swatch.ext::after, .php-uml-legend-swatch.impl::after { content: ""; position: absolute; right: -1px; top: -7px; border: 4px solid transparent; border-left-color: #cbd5e1 }
+    .php-uml-legend-swatch.impl { border-top: 2px dashed #22d3ee }
+    .php-uml-legend-swatch.impl::after { border-left-color: #22d3ee }
+    .php-uml-legend-swatch.trait { border-top: 2px dotted #a78bfa }
+    .php-uml-minimap {
+      position: absolute; right: 12px; bottom: 12px; z-index: 3; width: 128px; height: 82px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0b111bcc; overflow: hidden; pointer-events: none
+    }
+    .php-uml-minimap svg { display: block; width: 100%; height: 100% }
+    .php-uml-dim { opacity: .18 !important }
+
+    /* Data Flow */
+    .php-flow { position: relative; height: clamp(500px, 72vh, 820px); overflow: hidden }
+    .php-flow-stage {
+      position: absolute; left: 0; top: 0; transform-origin: 0 0; padding: 34px 30px 40px;
+      display: flex; flex-direction: column; gap: 26px; width: max-content; will-change: transform
+    }
+    .php-flow-row { display: flex; align-items: flex-start }
+    .php-flow-step { display: flex; align-items: flex-start; flex: 0 0 auto }
+    .php-flow-cardwrap { display: flex; flex-direction: column; gap: 8px; width: 224px }
+    .php-flow-card {
+      border-radius: 12px; border: 1px solid #64748b88; background: linear-gradient(160deg, #131c29f7, #0b111bf7);
+      padding: 11px 12px; box-shadow: 0 12px 26px #0000004d; min-height: 104px
+    }
+    .php-flow-card[data-col="amber"] { border-color: #f59e0b99; box-shadow: 0 0 22px #f59e0b24, 0 12px 26px #0000004d }
+    .php-flow-card[data-col="purple"] { border-color: #a855f799; box-shadow: 0 0 22px #a855f724, 0 12px 26px #0000004d }
+    .php-flow-card[data-col="green"] { border-color: #22c55e99; box-shadow: 0 0 22px #22c55e24, 0 12px 26px #0000004d }
+    .php-flow-card[data-col="teal"] { border-color: #14b8a699; box-shadow: 0 0 22px #14b8a624, 0 12px 26px #0000004d }
+    .php-flow-card[data-col="cyan"] { border-color: #06b6d499; box-shadow: 0 0 22px #06b6d424, 0 12px 26px #0000004d }
+    .php-flow-stage-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: .7px; text-transform: uppercase; color: #94a3b8; margin-bottom: 3px }
+    .php-flow-title { font-size: 12px; font-weight: 800; color: #f8fafc; margin-bottom: 3px; word-break: break-word }
+    .php-flow-action { font-family: var(--mono); font-size: 9.5px; color: #93c5fd; margin-bottom: 5px; word-break: break-word }
+    .php-flow-line { font-family: var(--mono); font-size: 9px; line-height: 1.55; color: #cbd5e1; word-break: break-word }
+    .php-flow-arrow { flex: 0 0 66px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 34px; color: #94a3b8 }
+    .php-flow-arrow-label {
+      font-family: var(--mono); font-size: 8px; color: #cbd5e1; background: #0b111b; border: 1px solid #1e293b;
+      border-radius: 4px; padding: 2px 5px; text-align: center; max-width: 82px; line-height: 1.3; word-break: break-word
+    }
+    .php-flow-arrow-glyph { font-size: 17px; line-height: 1; color: #94a3b8 }
+    .php-flow-schema { border-radius: 9px; border: 1px dashed #334155; background: #0b111bcc; padding: 7px 8px; display: flex; flex-direction: column; gap: 3px }
+    .php-flow-schema-title { font-family: var(--mono); font-size: 8px; letter-spacing: .5px; text-transform: uppercase; color: #64748b; margin-bottom: 2px }
+    .php-flow-field { display: flex; align-items: baseline; gap: 5px; font-family: var(--mono); font-size: 9px; line-height: 1.45; color: #cbd5e1; min-width: 0 }
+    .php-flow-field .php-flow-ico { flex: 0 0 10px; font-weight: 800 }
+    .php-flow-field .php-flow-fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .php-flow-field .php-flow-note { color: #64748b; font-size: 8px; margin-left: auto; white-space: nowrap; padding-left: 4px }
+    .php-flow-field.add .php-flow-ico { color: #4ade80 }
+    .php-flow-field.add .php-flow-fname { color: #86efac }
+    .php-flow-field.mut .php-flow-ico { color: #fbbf24 }
+    .php-flow-field.mut .php-flow-fname { color: #fcd34d }
+    .php-flow-field.strip .php-flow-ico { color: #f87171 }
+    .php-flow-field.strip .php-flow-fname { color: #fca5a5; text-decoration: line-through }
+    .php-flow-field.keep .php-flow-ico { color: #67e8f9 }
+    .php-flow-field.keep .php-flow-fname { color: #bae6fd }
+    .php-flow-schema.is-empty { color: #64748b; font-family: var(--mono); font-size: 8.5px; text-align: center }
+    .php-flow-dynamic {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 999px;
+      border: 1px dashed #f59e0b99; background: #f59e0b14; color: #fcd34d; font-family: var(--mono); font-size: 8.5px; margin-top: 6px
+    }
+    .php-flow-bus { display: flex; align-items: center; gap: 10px; color: #94a3b8; font-family: var(--mono); font-size: 9px; padding-left: 30px }
+    .php-flow-bus-line {
+      height: 26px; width: 26px; border-left: 2px solid #64748b88; border-bottom: 2px solid #64748b88;
+      border-bottom-left-radius: 8px; position: relative; flex: 0 0 26px
+    }
+    .php-flow-bus-line::after { content: "›"; position: absolute; right: -7px; bottom: -14px; font-size: 16px; color: #94a3b8 }
+    .php-flow-bus-label { padding: 2px 7px; border-radius: 4px; border: 1px solid #1e293b; background: #0b111b; color: #cbd5e1 }
+    .php-flow-legend {
+      position: absolute; left: 12px; bottom: 12px; z-index: 4; display: flex; align-items: center; gap: 12px;
+      flex-wrap: wrap; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--border);
+      background: #0b111be6; font-family: var(--mono); font-size: 9px; color: #cbd5e1
+    }
+    .php-flow-legend b { font-weight: 800; margin-right: 3px }
+
+    @media (max-width:820px) {
+      .php-blk { padding: 14px 10px 20px }
+      .php-blk-body { padding-left: 16px }
+      .php-blk-body > .php-blk-node::before, .php-blk-body > .php-blk-node::after { display: none }
+      .php-uml, .php-flow { height: clamp(380px, 62vh, 620px) }
+      .php-uml-legend, .php-flow-legend { position: static; margin: 10px; max-width: none }
+      .php-uml-minimap { display: none }
+      .php-viz-bar { align-items: flex-start }
+    }
