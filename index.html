@@ -13398,7 +13398,7 @@
       if (depth[fm.index] !== 0) continue;
       var fn = parseMethodAt({ masked: masked, clean: clean, starts: starts }, fm.index, fm.index, masked.length);
       if (!fn) continue;
-      fn.visibility = 'public'; parsed.functions.push(fn); occupied.push([fm.index, fn._end || fm.index + 1]); fnRe.lastIndex = Math.max(fm.lastIndex, fn._end || fm.lastIndex);
+      fn.visibility = 'public'; parsed.functions.push(fn); occupied.push([fm.index, fn._end || fm.index + 1]); fnRe.lastIndex = Math.max(fnRe.lastIndex, fn._end || fnRe.lastIndex);
     }
     occupied.sort(function (a, b) { return a[0] - b[0]; });
     var cursor = 0;
@@ -13824,6 +13824,9 @@
     });
     if (!entries.length && current.parsed.functions.length) current.parsed.functions.forEach(function (fn) { entries.push({ label: fn.name + '()', cls: null, method: fn, route: null }); });
     if (!entries.length) entries.push({ label: 'Global script flow', cls: null, method: null, route: null });
+    // Show the richest payload route first (store/create), then update/index/show/destroy.
+    function routeScore(name) { return /^(store|create|place)$/.test(name) ? 0 : /^(update|amend)$/.test(name) ? 1 : name === 'index' ? 2 : /^(show|edit)$/.test(name) ? 3 : /^(destroy|delete|cancel)$/.test(name) ? 4 : 5; }
+    entries.sort(function (a, b) { return (a.cls ? routeScore(a.method.name) : 6) - (b.cls ? routeScore(b.method.name) : 6); });
     return entries;
   }
   var FLOW_ICONS = { add: '+', mut: '~', strip: '−', keep: '✓' };
