@@ -12,7 +12,8 @@ demo-cont/
 node_modules/
 vendor/
 Task.md
-
+social
+tutorial-out
 # Build output and caches
 dist/
 build/
