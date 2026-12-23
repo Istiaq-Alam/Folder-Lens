@@ -5924,7 +5924,8 @@
 
     /* Class Map */
     .php-uml { position: relative; height: clamp(460px, 68vh, 780px); overflow: hidden }
-    .php-uml-viewport, .php-flow-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none }
+    .php-uml-viewport, .php-flow-viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none }
+    .php-uml-node, .php-flow-card, .php-flow-schema { user-select: text; -webkit-user-select: text }
     .php-uml-viewport.is-panning, .php-flow-viewport.is-panning { cursor: grabbing }
     .php-uml-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform }
     .php-uml-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible }
@@ -13944,6 +13945,7 @@
     var drag = null;
     viewport.addEventListener('pointerdown', function (e) {
       if (e.target.closest('.php-uml-node') || e.button !== 0) return;
+      e.preventDefault();
       drag = { x: e.clientX, y: e.clientY, ox: st.x, oy: st.y, id: e.pointerId };
       viewport.classList.add('is-panning'); try { viewport.setPointerCapture(e.pointerId); } catch (err) { /* no-op */ }
     });
