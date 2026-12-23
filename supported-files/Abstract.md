@@ -1,6 +1,7 @@
 <div align="center">
 
-<img alt="og-image" src="https://github.com/user-attachments/assets/7ba5f03b-9869-4259-a31d-bf1883db0e90" />
+<img width="1280" height="720" alt="youtube-thumbnail" src="https://github.com/user-attachments/assets/9ee6c940-d5b4-4e57-a5b7-aaf68e06cd5b" />
+
 
 **Open a local folder. See your project clearly.**
 
