@@ -13814,8 +13814,9 @@
     return { steps: steps, busLabel: (modelNode ? modelNode.name : 'Payload') + ' Data DTO', transforms: transforms };
   }
   function getFlowEntries(project, current) {
-    var entries = [];
+    var entries = [], hasControllers = current.parsed.classes.some(function (c) { return /Controller$/.test(c.name); });
     current.parsed.classes.forEach(function (cls) {
+      if (hasControllers && !/Controller$/.test(cls.name)) return;
       cls.methods.forEach(function (m) {
         if (m.visibility !== 'public' || m.name === '__construct') return;
         var route = project.routes.filter(function (r) { return r.action === m.name && (r.controller === cls.name || r.controller.split('\\').pop() === cls.name); })[0] || null;
