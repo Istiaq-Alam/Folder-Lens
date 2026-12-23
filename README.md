@@ -12,7 +12,7 @@ A single HTML file that turns any folder on your disk into an interactive projec
 ![No backend](https://img.shields.io/badge/backend-none-0ea5e9)
 ![Local only](https://img.shields.io/badge/files-stay%20local-8b5cf6)
 
-**[Open the hosted app →](https://folder-lens.pages.dev/)** · [Daily workflow](#using-the-hosted-app-for-daily-work) · [Preview Demo](#preview-demo) · [Features](#features) · [Supported files](#supported-files) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
+**[Open the hosted app →](https://folder-lens.pages.dev/)** · [YouTube](https://youtu.be/_upqTGVUZwk?si=OtGaskH8OGYUlape) · [Features](#features) · [Supported files](#supported-files) · [Run locally](#run-it-locally) · [Browser support](#browser-support-and-permissions)
 
 </div>
 
