@@ -1,6 +1,6 @@
 <div align="center">
 
-<img width="1280" height="720" alt="youtube-thumbnail" src="https://github.com/user-attachments/assets/9ee6c940-d5b4-4e57-a5b7-aaf68e06cd5b" />
+<img alt="youtube-thumbnail" src="https://github.com/user-attachments/assets/9ee6c940-d5b4-4e57-a5b7-aaf68e06cd5b" />
 
 
 **Open a local folder. See your project clearly.**
